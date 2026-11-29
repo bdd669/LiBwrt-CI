@@ -42,41 +42,54 @@ if [ -n "$ARGON_BG" ]; then
 fi
 
 #v6: 内嵌 AX6 开箱配置（uci-defaults，首次启动自动执行一次）
+# 原则：只做「不改动服务状态」的基础配置，确保刷机后 100% 能上网
 UD="$GITHUB_WORKSPACE/wrt/package/base-files/files/etc/uci-defaults"
 mkdir -p "$UD"
 
-# --- 90: DNS 分流（27k 清单 + 国内上游 + DHCP 双 DNS）---
-cat > "$UD/90-dns-split" <<'UD EOF'
+# --- 90: DNS 基础（全局国内上游 + DHCP 双 DNS；27k 清单只落盘不启用）---
+cat > "$UD/90-dns-base" <<'UDEOF'
 #!/bin/sh
-# 全局默认上游 = 国内 DNS；墙域名由清单分流到 mihomo:1053
+# 全局上游改国内 DNS（比走光猫更可控），保持 DHCP 正常工作
 uci -q set dhcp.@dnsmasq[0].noresolv='1'
 uci -q del_list dhcp.@dnsmasq[0].server
 uci -q add_list dhcp.@dnsmasq[0].server='223.5.5.5'
 uci -q add_list dhcp.@dnsmasq[0].server='119.29.29.29'
-# 27k 分流清单（编译期内嵌）
-mkdir -p /etc/dnsmasq.d
-[ -f /usr/share/dnsmasq-ax6/proxy-domains.conf ] && \
-	cp /usr/share/dnsmasq-ax6/proxy-domains.conf /etc/dnsmasq.d/proxy-domains.conf
-grep -q '^conf-dir=/etc/dnsmasq.d' /etc/dnsmasq.conf 2>/dev/null || \
-	echo 'conf-dir=/etc/dnsmasq.d' >> /etc/dnsmasq.conf
-# DHCP 下发双 DNS（dnsmasq 挂了设备自退 223.5.5.5）
+# DHCP 下发双 DNS：dnsmasq 挂了设备自动退到 223.5.5.5
 uci -q del_list dhcp.lan.dhcp_option
 uci -q add_list dhcp.lan.dhcp_option='6,192.168.2.1,223.5.5.5'
 uci commit dhcp
+# 27k 分流清单只落盘，不设 confdir => 不加载，不影响 DNS
+mkdir -p /etc/dnsmasq.d
+[ -f /usr/share/dnsmasq-ax6/proxy-domains.conf ] && \
+	cp /usr/share/dnsmasq-ax6/proxy-domains.conf /etc/dnsmasq.d/proxy-domains.conf
 exit 0
-UD EOF
+UDEOF
 
-# --- 91: nikki TPROXY 调优（订阅需刷机后手填）---
-cat > "$UD/91-nikki-base" <<'UD EOF'
+# --- 91: nikki 参数预置（enabled=0，刷机后填订阅再启用，避免空订阅崩溃）---
+cat > "$UD/91-nikki-base" <<'UDEOF'
 #!/bin/sh
-uci -q set nikki.config.enabled='1'
-uci -q set nikki.proxy.tcp_mode='tproxy'
-uci -q set nikki.proxy.udp_mode='tproxy'
-# CS2: UDP 27015-27050 永不进代理（SDR 防踢）
+# 关键：先不启用。订阅链接是敏感信息不进固件，空订阅启动会失败并残留 nft 规则
+uci -q set nikki.config.enabled='0'
+# 默认值是 tun_enabled=1 / dns_mode=fake-ip / tcp_mode=redirect / udp_mode=tun
+# 全部改成 TPROXY + redir-host（与 dnsmasq 分流方案配套）
+uci -q set nikki.mixin.tun_enabled='0'
+uci -q set nikki.mixin.tcp_mode='tproxy'
+uci -q set nikki.mixin.udp_mode='tproxy'
+uci -q set nikki.mixin.dns_mode='redir-host'
+uci -q set nikki.mixin.dns_listen='[::]:1053'
+uci -q set nikki.proxy.bypass_china_mainland_ip='1'
+uci -q set nikki.proxy.bypass_china_mainland_ip6='1'
+# CS2: UDP 27015-27050 永不进代理（nft 语法支持逗号区间列表）
 uci -q set nikki.proxy.proxy_tcp_dport='1-27014,27051-65535'
 uci -q set nikki.proxy.proxy_udp_dport='1-27014,27051-65535'
-# 三台绕过设备（必须在通配代理之前）
-uci -q del nikki.@lan_access_control
+# 内存调优
+uci -q set nikki.procd.env_go_mem_limit='83886080'
+uci -q set nikki.procd.env_go_max_procs='2'
+# 三台绕过设备必须排在通配段之前（hijack.ut 按 uci 段顺序遍历并生成 nft 规则）
+# 循环删除避免 uci del 批量语义不明
+while uci -q get nikki.@lan_access_control[0] >/dev/null 2>&1; do
+	uci -q delete nikki.@lan_access_control[0]
+done
 uci -q add nikki lan_access_control
 uci -q set nikki.@lan_access_control[-1].enabled='1'
 uci -q set nikki.@lan_access_control[-1].ip='192.168.2.205'
@@ -95,41 +108,40 @@ uci -q set nikki.@lan_access_control[-1].ip='192.168.2.147'
 uci -q set nikki.@lan_access_control[-1].mac='74:56:3c:e2:f1:8e'
 uci -q set nikki.@lan_access_control[-1].proxy='0'
 uci -q set nikki.@lan_access_control[-1].dns='0'
-# mihomo 内存调优
-uci -q set nikki.procd.env_go_mem_limit='83886080'
-uci -q set nikki.procd.env_go_max_procs='2'
-uci -q set nikki.main.rlimit_nofile='65536'
+uci -q add nikki lan_access_control
+uci -q set nikki.@lan_access_control[-1].enabled='1'
+uci -q set nikki.@lan_access_control[-1].proxy='1'
+uci -q set nikki.@lan_access_control[-1].dns='1'
 uci commit nikki
 exit 0
-UD EOF
+UDEOF
 
-# --- 92: 系统基础（MTU/调频对齐/cron+watchwan）---
-cat > "$UD/92-sys-tuning" <<'UD EOF'
+# --- 92: 系统基础（MTU / 调频 / watchwan）---
+cat > "$UD/92-sys-tuning" <<'UDEOF'
 #!/bin/sh
-# WAN MTU 1492 显式写死（防 DHCP 不下发 option 26）
 uci -q set network.wan.mtu='1492'
 uci -q set network.wan6.mtu='1492'
 uci commit network
-# pbuf 与 cpufreq 调频对齐（否则 pbuf 开机覆盖成 performance）
+# pbuf 的 governor 会覆盖 cpufreq，两处都要写
 uci -q set pbuf.opt.scaling_governor='schedutil'
 uci -q set cpufreq.cpufreq.governor0='schedutil'
-uci commit pbuf; uci commit cpufreq
-# watchwan：WAN 速率监测（只记日志，不干预）
+uci commit pbuf
+uci commit cpufreq
 cat > /etc/watchwan.sh <<'WAN'
 #!/bin/sh
 sp=$(cat /sys/class/net/wan/speed 2>/dev/null)
 [ "$sp" = "1000" ] && exit 0
-logger -t watchwan "WAN 协商 ${sp:-?} Mb/s（应 1000）"
+logger -t watchwan "WAN 协商 ${sp:-?} Mb/s (expect 1000)"
 echo "$(date '+%F %T') $sp" >> /tmp/watchwan.log
 WAN
 chmod +x /etc/watchwan.sh
+# cron 在 boot(10) 之后启动(START=50)，此处写 crontab 即会被读到
 mkdir -p /etc/crontabs
 printf '*/5 * * * * /etc/watchwan.sh\n' > /etc/crontabs/root
-/etc/init.d/cron restart 2>/dev/null
 exit 0
-UD EOF
+UDEOF
 
-echo "AX6 uci-defaults added (90-dns-split / 91-nikki-base / 92-sys-tuning)"
+echo "AX6 uci-defaults added (90-dns-base / 91-nikki-base / 92-sys-tuning)"
 
 # --- 27k 分流清单内嵌（只读出厂副本，uci-defaults 复制到 /etc/dnsmasq.d）---
 SDIR="$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/dnsmasq-ax6"
