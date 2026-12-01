@@ -136,6 +136,7 @@ CONFIG_PACKAGE_kmod-usb-core=n
 # usb-core 被 kmod-usb-dwc3 select 拉回，必须从源头关
 CONFIG_PACKAGE_kmod-usb-dwc3=n
 CONFIG_PACKAGE_kmod-usb-dwc3-qcom=n
-#v7: easytier 不进固件（Rust 二进制 ~15MB 压缩后，会撑爆 30MB rootfs）
-# 刷机后从 GitHub release 装 apk 到 overlay（54MB 可用）
-# EasyTier-v2.6.4-aarch64_cortex-a53-SNAPSHOT.zip
+#v7: easytier 远程访问（国产、国内节点、不用域名、省内存）
+# AX6 物理 rootfs 分区 118MiB（大分区 U-Boot），UBI 卷动态划分，46MB 固件可刷
+CONFIG_PACKAGE_easytier=y
+CONFIG_PACKAGE_luci-app-easytier=y
