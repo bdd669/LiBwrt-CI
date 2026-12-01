@@ -73,15 +73,15 @@ uci -q set nikki.config.enabled='0'
 # 默认值是 tun_enabled=1 / dns_mode=fake-ip / tcp_mode=redirect / udp_mode=tun
 # 全部改成 TPROXY + redir-host（与 dnsmasq 分流方案配套）
 uci -q set nikki.mixin.tun_enabled='0'
-uci -q set nikki.mixin.tcp_mode='tproxy'
-uci -q set nikki.mixin.udp_mode='tproxy'
+uci -q set nikki.proxy.tcp_mode='tproxy'
+uci -q set nikki.proxy.udp_mode='tproxy'
 uci -q set nikki.mixin.dns_mode='redir-host'
 uci -q set nikki.mixin.dns_listen='[::]:1053'
 uci -q set nikki.proxy.bypass_china_mainland_ip='1'
 uci -q set nikki.proxy.bypass_china_mainland_ip6='1'
-# CS2: UDP 27015-27050 永不进代理（nft 语法支持逗号区间列表）
-uci -q set nikki.proxy.proxy_tcp_dport='1-27014,27051-65535'
-uci -q set nikki.proxy.proxy_udp_dport='1-27014,27051-65535'
+# CS2: UDP 27015-27050 永不进代理（hijack.ut 按空格 split，逗号会生成非法 nft）
+uci -q set nikki.proxy.proxy_tcp_dport='1-27014 27051-65535'
+uci -q set nikki.proxy.proxy_udp_dport='1-27014 27051-65535'
 # 内存调优
 uci -q set nikki.procd.env_go_mem_limit='83886080'
 uci -q set nikki.procd.env_go_max_procs='2'
