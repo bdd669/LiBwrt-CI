@@ -56,6 +56,8 @@ uci -q delete network.lan.ipaddr
 uci -q add_list network.lan.ipaddr='192.168.2.1/24'
 # pbuf(START=95) 会把 cpufreq(START=15) 覆盖成 performance，两处都写才生效
 uci -q set pbuf.opt.scaling_governor='schedutil'
+# NSS core0 收包队列上限 256 -> 1024（实测有 pbuf 分配失败/队列溢出计数，多占约 2MB）
+uci -q set pbuf.opt.n2h_queue_limit_core0='1024'
 uci -q set cpufreq.cpufreq.governor0='schedutil'
 uci commit network
 uci commit pbuf
@@ -66,17 +68,31 @@ uci -q add_list uhttpd.main.listen_https='0.0.0.0:443'
 uci -q add_list uhttpd.main.listen_https='[::]:443'
 uci -q set uhttpd.main.redirect_https='1'
 uci commit uhttpd
-# 413MB 无 swap：禁止 core dump 写 tmpfs；关闭无用的 conntrack helper
+# 413MB 无 swap：禁止 core dump 写 tmpfs；socket 缓冲/队列保守调优（都是上限，不占固定内存）
 mkdir -p /etc/sysctl.d
 cat > /etc/sysctl.d/99-ax6.conf <<'SYS'
 kernel.core_pattern=/dev/null
 fs.suid_dumpable=0
-net.netfilter.nf_conntrack_helper=0
+net.core.rmem_max=4194304
+net.core.wmem_max=4194304
+net.ipv4.tcp_rmem=4096 131072 4194304
+net.ipv4.tcp_wmem=4096 16384 4194304
+net.core.netdev_max_backlog=4096
+net.ipv4.tcp_max_syn_backlog=1024
+net.ipv4.tcp_mtu_probing=1
+net.ipv4.tcp_slow_start_after_idle=0
+net.ipv4.ip_local_port_range=16384 65535
 SYS
+# dnsmasq：不强制拉长缓存 TTL（默认 3600 会固化记录），转发并发上限 150->1000
+uci -q set dhcp.@dnsmasq[0].min_cache_ttl='0'
+uci -q set dhcp.@dnsmasq[0].dnsforwardmax='1000'
+uci commit dhcp
 # ttyd 默认不自启（省 4.3MB 常驻内存），需要网页终端时在 LuCI 终端页或 /etc/init.d/ttyd start 手动启动
 uci -q set ttyd.@ttyd[0].enable='0'
 uci commit ttyd
-# 确保 NSS SQM 使用内嵌的 fork 版（编译期 sqm-scripts-nss 包可能覆盖 /usr/lib/sqm/nss-zk.qos）
+# 禁用 set-irq-affinity（它会把 rps_cpus 写成 f，与 NSS 绑核冲突；保留 smp_affinity 的 edma 绑核）
+/etc/init.d/set-irq-affinity disable 2>/dev/null
+# 确保 NSS SQM 使用内嵌的 fork 版（兜底；构建时已替换 feeds 源文件）
 [ -f /usr/share/sqm-ax6/nss-zk.qos ] && cp /usr/share/sqm-ax6/nss-zk.qos /usr/lib/sqm/nss-zk.qos
 # LibWrt 默认启用了 cake 软件队列（在 NSS 上走 CPU），改为 NSS 硬件队列脚本；速率保留固件默认或用户自调
 if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
@@ -100,3 +116,10 @@ mkdir -p "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6"
 cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
 chmod 755 "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
 echo "SQM NSS fork embedded (version 20260216, via /usr/share/sqm-ax6)"
+
+# v8: 直接把 fork 版 nss-zk.qos 替换进 feeds 源文件，包内即 fork 版（apk 升级/保留配置都不会回退到旧 7 层脚本）
+SQM_SRC=$(find "$GITHUB_WORKSPACE/wrt/feeds" -path "*sqm-scripts-nss*" -name "nss-zk.qos" 2>/dev/null | head -1)
+if [ -n "$SQM_SRC" ]; then
+	cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$SQM_SRC"
+	echo "SQM NSS fork replaced in feed: $SQM_SRC"
+fi
