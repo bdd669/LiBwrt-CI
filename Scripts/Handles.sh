@@ -51,6 +51,9 @@ cat > "$UD/90-ax6-base" <<'UDEOF'
 # 光猫 PPPoE 拨号，上游 MTU 1492；不设则 IPv6 大包黑洞（支付宝/HTTPS 大响应卡死）
 uci -q set network.wan.mtu='1492'
 uci -q set network.wan6.mtu='1492'
+# LAN 默认 192.168.2.1：国内光猫普遍是 192.168.1.1，若 LAN 也用 192.168.1.x 会导致 WAN/LAN 同网段路由冲突
+uci -q delete network.lan.ipaddr
+uci -q add_list network.lan.ipaddr='192.168.2.1/24'
 # pbuf(START=95) 会把 cpufreq(START=15) 覆盖成 performance，两处都写才生效
 uci -q set pbuf.opt.scaling_governor='schedutil'
 uci -q set cpufreq.cpufreq.governor0='schedutil'
