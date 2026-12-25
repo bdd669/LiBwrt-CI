@@ -58,7 +58,9 @@ uci commit network
 uci commit pbuf
 uci commit cpufreq
 # LuCI 自带自签证书 HTTPS（px5g-openssl 5KB 已编入），防明文 Cookie 嗅探
-uci -q set uhttpd.main.listen_https='192.168.2.1:443'
+uci -q delete uhttpd.main.listen_https
+uci -q add_list uhttpd.main.listen_https='0.0.0.0:443'
+uci -q add_list uhttpd.main.listen_https='[::]:443'
 uci -q set uhttpd.main.redirect_https='1'
 uci commit uhttpd
 # 413MB 无 swap：禁止 core dump 写 tmpfs；关闭无用的 conntrack helper
