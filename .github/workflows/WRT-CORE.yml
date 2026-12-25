@@ -75,12 +75,16 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
+          # 阻止 apt postinst 在无 systemd 的 runner 里 restart 服务（php8.5-fpm 会导致 full-upgrade 失败）
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
+          sudo chmod +x /usr/sbin/policy-rc.d
           sudo apt-get -yqq purge firefox
           sudo apt-get -yqq update
           sudo apt-get -yqq full-upgrade
           sudo apt-get -yqq autoremove --purge
           sudo apt-get -yqq autoclean
           sudo apt-get -yqq clean
+          sudo rm -f /usr/sbin/policy-rc.d
 
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential bzip2 ca-certificates ccache clang \

@@ -27,7 +27,7 @@ if [ -d *"homeproxy"* ]; then
 fi
 
 #启用内核 IKCONFIG (Config-kernel.in 未声明 KERNEL_IKCONFIG, 写 GENERAL.txt 会被 defconfig 丢弃)
-KCFG="$GITHUB_WORKSPACE/wrt/target/linux/generic/config-6.12"
+KCFG=$(ls "$GITHUB_WORKSPACE/wrt/target/linux/generic/config-6."* 2>/dev/null | head -1)
 if [ -f "$KCFG" ]; then
 	sed -i 's|^# CONFIG_IKCONFIG is not set|CONFIG_IKCONFIG=y|; s|^# CONFIG_IKCONFIG_PROC is not set|CONFIG_IKCONFIG_PROC=y|' "$KCFG"
 	grep -q '^CONFIG_IKCONFIG=y' "$KCFG" && echo "ikconfig enabled (/proc/config.gz)"
@@ -57,10 +57,43 @@ uci -q set cpufreq.cpufreq.governor0='schedutil'
 uci commit network
 uci commit pbuf
 uci commit cpufreq
+# LuCI 自带自签证书 HTTPS（px5g-openssl 5KB 已编入），防明文 Cookie 嗅探
+uci -q set uhttpd.main.listen_https='192.168.2.1:443'
+uci -q set uhttpd.main.redirect_https='1'
+uci commit uhttpd
+# 413MB 无 swap：禁止 core dump 写 tmpfs；关闭无用的 conntrack helper
+mkdir -p /etc/sysctl.d
+cat > /etc/sysctl.d/99-ax6.conf <<'SYS'
+kernel.core_pattern=/dev/null
+fs.suid_dumpable=0
+net.netfilter.nf_conntrack_helper=0
+SYS
+# ttyd 默认不自启（省 4.3MB 常驻内存），需要网页终端时在 LuCI 终端页或 /etc/init.d/ttyd start 手动启动
+uci -q set ttyd.@ttyd[0].enable='0'
+uci commit ttyd
+# 确保 NSS SQM 使用内嵌的 fork 版（编译期 sqm-scripts-nss 包可能覆盖 /usr/lib/sqm/nss-zk.qos）
+[ -f /usr/share/sqm-ax6/nss-zk.qos ] && cp /usr/share/sqm-ax6/nss-zk.qos /usr/lib/sqm/nss-zk.qos
+# LibWrt 默认启用了 cake 软件队列（在 NSS 上走 CPU），改为 NSS 硬件队列脚本；速率保留固件默认或用户自调
+if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
+	uci -q set sqm.@queue[0].interface='wan'
+	uci -q set sqm.@queue[0].qdisc='fq_codel'
+	uci -q set sqm.@queue[0].script='nss-zk.qos'
+	uci commit sqm
+fi
 exit 0
 UDEOF
 
-echo "AX6 uci-defaults added (90-ax6-base: mtu + schedutil)"
+echo "AX6 uci-defaults added (90-ax6-base: mtu/schedutil/HTTPS/sysctl/SQM)"
 
-# 27k dnsmasq 分流清单已移除：DNS 分流由 mihomo 的 nameserver-policy（订阅自带 rule-set）承担，
-# dnsmasq 只做 DHCP + 转发到 127.0.0.1#1053，不再维护域名表
+# v8: 不预置 DNS 代理/分流（由用户按需配置），固件只保留最简 dnsmasq
+
+# v8: 内嵌 JuliusBairaktaris/sqm-scripts-nss fork 20260216（替代 qosmio 原版 7 层队列）
+# 之前放 overlay，sysupgrade 保留配置会丢失并被原版覆盖；编进固件一劳永逸
+SQM_DIR="$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/lib/sqm"
+mkdir -p "$SQM_DIR"
+cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$SQM_DIR/nss-zk.qos"
+chmod 755 "$SQM_DIR/nss-zk.qos"
+mkdir -p "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6"
+cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
+chmod 755 "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
+echo "SQM NSS fork embedded (version 20260216)"
