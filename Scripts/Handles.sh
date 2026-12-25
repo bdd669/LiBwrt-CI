@@ -88,12 +88,10 @@ echo "AX6 uci-defaults added (90-ax6-base: mtu/schedutil/HTTPS/sysctl/SQM)"
 # v8: 不预置 DNS 代理/分流（由用户按需配置），固件只保留最简 dnsmasq
 
 # v8: 内嵌 JuliusBairaktaris/sqm-scripts-nss fork 20260216（替代 qosmio 原版 7 层队列）
-# 之前放 overlay，sysupgrade 保留配置会丢失并被原版覆盖；编进固件一劳永逸
-SQM_DIR="$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/lib/sqm"
-mkdir -p "$SQM_DIR"
-cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$SQM_DIR/nss-zk.qos"
-chmod 755 "$SQM_DIR/nss-zk.qos"
+# 注意：只放 /usr/share/sqm-ax6/，绝不放 /usr/lib/sqm/ —— 后者归 sqm-scripts-nss 包所有，
+# 若 base-files 也提供同路径文件，apk 安装会报 "trying to overwrite ... owned by base-files"。
+# 由 90-ax6-base 在首次开机复制到 /usr/lib/sqm/nss-zk.qos（pre-init，S50sqm 之前）。
 mkdir -p "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6"
 cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
 chmod 755 "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
-echo "SQM NSS fork embedded (version 20260216)"
+echo "SQM NSS fork embedded (version 20260216, via /usr/share/sqm-ax6)"
