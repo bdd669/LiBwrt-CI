@@ -94,11 +94,21 @@ uci commit ttyd
 /etc/init.d/set-irq-affinity disable 2>/dev/null
 # 确保 NSS SQM 使用内嵌的 fork 版（兜底；构建时已替换 feeds 源文件）
 [ -f /usr/share/sqm-ax6/nss-zk.qos ] && cp /usr/share/sqm-ax6/nss-zk.qos /usr/lib/sqm/nss-zk.qos
-# LibWrt 默认启用了 cake 软件队列（在 NSS 上走 CPU），改为 NSS 硬件队列脚本；速率保留固件默认或用户自调
+# LibWrt 默认启用了 cake 软件队列（在 NSS 上走 CPU），改为 NSS 硬件队列脚本
+# 精调：4400kbps 上行时脚本自动算的 limit 只有 5p 被 MINLIMIT=200 抬到 200p（约 550ms 缓冲），
+# 显式 elimit=48 把最坏队列压到约 132ms；interval 50ms 让 CoDel 反应更快；target 4ms（单包串行 2.8ms，不宜再低）
+# 注意：以后上行带宽恢复变大（如 >20Mbps）时需相应调大 elimit，或删掉 elimit 让脚本按 MAXQLIMIT_MS 自动算
 if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
 	uci -q set sqm.@queue[0].interface='wan'
 	uci -q set sqm.@queue[0].qdisc='fq_codel'
 	uci -q set sqm.@queue[0].script='nss-zk.qos'
+	uci -q set sqm.@queue[0].download='500000'
+	uci -q set sqm.@queue[0].upload='4400'
+	uci -q set sqm.@queue[0].etarget='4ms'
+	uci -q set sqm.@queue[0].eqdisc_opts='interval 50ms'
+	uci -q set sqm.@queue[0].elimit='48'
+	uci -q set sqm.@queue[0].itarget='4ms'
+	uci -q set sqm.@queue[0].iqdisc_opts='interval 50ms'
 	uci commit sqm
 fi
 exit 0
