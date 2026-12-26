@@ -36,7 +36,7 @@ fi
 #引入 luci-app-oxidns —— v6 已移除（DNS 分流由 dnsmasq 承担）
 
 #删除 argon 登录页大背景图 (bg.webp 532KB)
-ARGON_BG=$(find "$PKG_PATH" ../feeds -path '*luci-theme-argon*' -name 'bg.webp' 2>/dev/null | head -1)
+ARGON_BG=$(find "$PKG_PATH" "$GITHUB_WORKSPACE/wrt/feeds" -path '*luci-theme-argon*' -name 'bg.webp' 2>/dev/null | head -1)
 if [ -n "$ARGON_BG" ]; then
 	rm -f "$ARGON_BG" && echo "argon bg.webp removed: $ARGON_BG"
 fi
@@ -54,6 +54,7 @@ uci -q set network.wan6.mtu='1492'
 # LAN 默认 192.168.2.1：国内光猫普遍是 192.168.1.1，若 LAN 也用 192.168.1.x 会导致 WAN/LAN 同网段路由冲突
 uci -q delete network.lan.ipaddr
 uci -q add_list network.lan.ipaddr='192.168.2.1/24'
+uci -q delete network.lan.netmask
 # pbuf(START=95) 会把 cpufreq(START=15) 覆盖成 performance，两处都写才生效
 uci -q set pbuf.opt.scaling_governor='schedutil'
 # NSS core0 收包队列上限 256 -> 1024（实测有 pbuf 分配失败/队列溢出计数，多占约 2MB）
@@ -91,7 +92,7 @@ uci commit dhcp
 uci -q set ttyd.@ttyd[0].enable='0'
 uci commit ttyd
 # 禁用 set-irq-affinity（它会把 rps_cpus 写成 f，与 NSS 绑核冲突；保留 smp_affinity 的 edma 绑核）
-/etc/init.d/set-irq-affinity disable 2>/dev/null
+/etc/init.d/set-irq-affinity disable 2>/dev/null || rm -f /etc/rc.d/S99set-irq-affinity
 # 确保 NSS SQM 使用内嵌的 fork 版（兜底；构建时已替换 feeds 源文件）
 [ -f /usr/share/sqm-ax6/nss-zk.qos ] && cp /usr/share/sqm-ax6/nss-zk.qos /usr/lib/sqm/nss-zk.qos
 # LibWrt 默认启用了 cake 软件队列（在 NSS 上走 CPU），改为 NSS 硬件队列脚本
@@ -132,4 +133,6 @@ SQM_SRC=$(find "$GITHUB_WORKSPACE/wrt/feeds" -path "*sqm-scripts-nss*" -name "ns
 if [ -n "$SQM_SRC" ]; then
 	cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$SQM_SRC"
 	echo "SQM NSS fork replaced in feed: $SQM_SRC"
+else
+	echo "WARNING: 未找到 feeds 中 sqm-scripts-nss 的 nss-zk.qos，跳过替换（首启兜底拷贝仍生效）"
 fi
