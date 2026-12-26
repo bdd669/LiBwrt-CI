@@ -80,10 +80,15 @@ gh release list
 gh workflow run Cache-Clean.yml --ref main
 ```
 
-
 ## 版本号与内置默认值（维护说明）
 
-- **日期版本号命名**：Release tag 为 \`vYYYY.MM.DD-r<运行编号>\`，Release 标题为 \`Redmi AX6 vYYYY.MM.DD\`，固件文件名后缀包含 \`vYYYY.MM.DD\`（如 \`...-LiBwrt-25.12-nss-v2026.12.26.bin\`）。
-- **出厂固化但默认不启用的配置**：首启 \`90-ax6-base\` 会预置 Nikki 的游戏友好参数（TProxy、关 TUN、redir-host、绕过中国大陆 IP，**出厂 \`enabled='0'\` 不开启**，也不修改 Nikki 的访问控制列表）；内嵌 EasyTier \`ET_RPC_PORTAL=127.0.0.1:15888\`（管理口只听本机）；内嵌 SQM fork（\`nss-zk.qos\` 去除了 tc 不支持的 ECN 传参）与预置参数（出厂 SQM 默认关闭）。
-- **内置脚本 \`nikki-health-url.sh\`**：首启自动加入 \`root\` cron（每 5 分钟），用于将 Nikki URLTest 组的测速地址设为 HTTPS 并排除机场信息节点、给 mihomo 补 \`+.lan → 127.0.0.1\` 本地解析；若重启后订阅重下覆盖了默认值，cron 会在 5 分钟内自动修正并热重载。
-- **mihomo-meta 版本**：在 \`Handles.sh\` 中固定为 1.19.36（git 源码包使用 \`PKG_MIRROR_HASH:=skip\`）。
+- **日期版本号命名**：Release tag \`vYYYY.MM.DD-r<运行编号>\`，Release 标题 \`Redmi AX6 vYYYY.MM.DD\`，固件文件名后缀含 \`vYYYY.MM.DD\`。
+- **首启只固化最小系统项**（不预置任何 Nikki / EasyTier / SQM 个人配置，均保持出厂默认关闭）：
+  - LAN \`192.168.2.1\`（环境变量 \`WRT_IP\`）、WAN/wan6 MTU 1492；
+  - LuCI 自签 HTTPS（px5g 首启生成证书）并自动跳转；
+  - 静态 sysctl \`99-ax6.conf\` 仅含禁止 core dump 写内存两项；
+  - 禁用冲突的 \`set-irq-affinity\`；首启脚本带幂等标记（写入 \`sysupgrade.conf\`），保留配置升级不重跑。
+- **内嵌软件与版本**：
+  - mihomo-meta 编译时自动跟随官方最新稳定 Release（\`Handles.sh\` 自动查询 GitHub 最新 tag，失败回退 1.19.36）；
+  - 内嵌 SQM NSS fork（\`nss-zk.qos\`，已去除 tc 不支持的 ecn 传参消除启动报错噪音，包内与兜底均为 fork 版），出厂仅指定脚本名、不预写速率。
+- **刷后代理说明**：固件不预置代理参数； Nikki 导入订阅后如需修正机场 HTTP 测速/假节点，将订阅“优先”设为 local 并修改本地订阅 YAML（属一次性刷后配置，不在固件内加任何定时后处理脚本）。
