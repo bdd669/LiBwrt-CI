@@ -35,6 +35,32 @@ if [ "${#FEED_DIRS[@]}" -gt 0 ]; then
 	done < <(find "${FEED_DIRS[@]}" -path '*luci-theme-argon*' -name 'bg.webp' 2>/dev/null || true)
 fi
 
+# 3. 包源码补丁：mihomo-meta 版本更新、EasyTier rpc_portal 仅监听本机、内嵌健康检查脚本
+# 3a. mihomo-meta 升级到 1.19.36（Git 源码包用 PKG_MIRROR_HASH=skip 跳过固定哈希校验）
+MIHOMO_MK=$(find "$WRT_DIR/package" -path '*/mihomo-meta/Makefile' -type f -print -quit 2>/dev/null || true)
+[ -n "$MIHOMO_MK" ] && [ -f "$MIHOMO_MK" ] || { echo "ERROR: 未找到 mihomo-meta/Makefile" >&2; exit 1; }
+sed -i \
+	-e 's|^PKG_VERSION:=.*|PKG_VERSION:=1.19.36|' \
+	-e 's|^PKG_SOURCE_VERSION:=.*|PKG_SOURCE_VERSION:=v1.19.36|' \
+	-e 's|^PKG_BUILD_VERSION:=.*|PKG_BUILD_VERSION:=v1.19.36|' \
+	-e 's|^PKG_MIRROR_HASH:=.*|PKG_MIRROR_HASH:=skip|' "$MIHOMO_MK"
+grep -q '^PKG_VERSION:=1.19.36' "$MIHOMO_MK" || { echo "ERROR: mihomo 版本替换失败" >&2; exit 1; }
+echo "已升级 mihomo-meta 至 1.19.36: $MIHOMO_MK"
+
+# 3b. EasyTier 启动命令注入 ET_RPC_PORTAL（2.6.4 的 config.toml 不支持 rpc_portal 字段，只能走环境变量）
+ET_INIT=$(find "$WRT_DIR/package" -path '*/easytier/root/etc/init.d/easytier' -type f -print -quit 2>/dev/null || true)
+[ -n "$ET_INIT" ] && [ -f "$ET_INIT" ] || { echo "ERROR: 未找到 EasyTier init.d 源文件" >&2; exit 1; }
+if ! grep -q 'ET_RPC_PORTAL=' "$ET_INIT"; then
+	sed -i 's|cd /tmp ; \${easytierbin} -c \${config_file}|cd /tmp ; ET_RPC_PORTAL=127.0.0.1:15888 \${easytierbin} -c \${config_file}|' "$ET_INIT"
+fi
+grep -q 'ET_RPC_PORTAL=127.0.0.1:15888' "$ET_INIT" || { echo "ERROR: EasyTier ET_RPC_PORTAL 注入失败" >&2; exit 1; }
+sh -n "$ET_INIT" || { echo "ERROR: EasyTier init.d 语法错误" >&2; exit 1; }
+echo "已在包源码固化 EasyTier ET_RPC_PORTAL: $ET_INIT"
+
+# 3c. 内嵌 nikki 运行配置守护脚本（HTTPS 健康检查 + 排除假节点 + .lan 解析修正）
+install -Dm755 "$GITHUB_WORKSPACE/Config/nikki-health-url.sh" "$WRT_DIR/package/base-files/files/usr/bin/nikki-health-url.sh"
+echo "已内置 nikki-health-url.sh 至 /usr/bin/"
+
 # 3. 首启初始化脚本 90-ax6-base（uci-defaults，首次启动执行成功后由系统自动删除）
 #    内嵌 NSS SQM fork 到 base-files 的 /usr/share/sqm-ax6/（不放 /usr/lib/sqm/，避免与 sqm-scripts-nss 包文件所有权冲突导致 apk 报错）
 mkdir -p "$WRT_DIR/package/base-files/files/usr/share/sqm-ax6"
@@ -105,9 +131,6 @@ uci commit ttyd
 /etc/init.d/set-irq-affinity disable 2>/dev/null || rm -f /etc/rc.d/S99set-irq-affinity
 
 # --- SQM：内嵌 fork 兜底拷贝；默认关闭，仅预置 NSS fq_codel 参数供用户按需开启 ---
-# 关于启动日志中 'tc: Illegal, ECN not supported' 及随后的 Retry：属预期无害重试。
-# fork 脚本会先带 ecn/noecn 参数调 tc，原版 iproute2 不支持该参数时自动去掉重试即成功；
-# NSS 固件实测只丢包不做 ECN 标记，因此不强行设置 IECN/EECN，保持脚本默认回退。
 [ -f /usr/share/sqm-ax6/nss-zk.qos ] && cp -f /usr/share/sqm-ax6/nss-zk.qos /usr/lib/sqm/nss-zk.qos
 if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
 	uci -q set sqm.@queue[0].enabled='0'
@@ -124,9 +147,28 @@ if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
 	uci commit sqm
 fi
 
+# --- Nikki：预设游戏友好参数（出厂 config.enabled 保持默认关闭；不修改任何 access_control 列表） ---
+if uci -q get nikki.config >/dev/null 2>&1; then
+	uci -q set nikki.proxy.tcp_mode='tproxy'
+	uci -q set nikki.proxy.udp_mode='tproxy'
+	uci -q set nikki.mixin.tun_enabled='0'
+	uci -q set nikki.mixin.dns_mode='redir-host'
+	uci -q set nikki.proxy.bypass_china_mainland_ip='1'
+	uci -q set nikki.proxy.bypass_china_mainland_ip6='1'
+	uci commit nikki
+fi
+
+# --- 健康检查守护脚本 cron 注册（HTTPS 健康检查 + 排除信息节点 + .lan 本地解析） ---
+mkdir -p /etc/crontabs
+touch /etc/crontabs/root
+grep -q 'nikki-health-url.sh' /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/bin/nikki-health-url.sh' >> /etc/crontabs/root
+/etc/init.d/cron reload 2>/dev/null || true
+
 touch /etc/.ax6-base.done
 # 让标记文件随保留配置升级一起备份（恢复出厂 -n 不备份，标记随之消失）
-grep -qxF '/etc/.ax6-base.done' /etc/sysupgrade.conf 2>/dev/null || echo '/etc/.ax6-base.done' >> /etc/sysupgrade.conf
+for KEEP in /etc/.ax6-base.done /etc/crontabs/root; do
+	grep -qxF "\$KEEP" /etc/sysupgrade.conf 2>/dev/null || echo "\$KEEP" >> /etc/sysupgrade.conf
+done
 exit 0
 UDEOF
 chmod 755 "$UD_DIR/90-ax6-base"

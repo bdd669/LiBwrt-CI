@@ -79,3 +79,11 @@ gh release list
 # 手动清空编译缓存（清空后下次全量重编约需 100 分钟，慎用）
 gh workflow run Cache-Clean.yml --ref main
 ```
+
+
+## 版本号与内置默认值（维护说明）
+
+- **日期版本号命名**：Release tag 为 \`vYYYY.MM.DD-r<运行编号>\`，Release 标题为 \`Redmi AX6 vYYYY.MM.DD\`，固件文件名后缀包含 \`vYYYY.MM.DD\`（如 \`...-LiBwrt-25.12-nss-v2026.12.26.bin\`）。
+- **出厂固化但默认不启用的配置**：首启 \`90-ax6-base\` 会预置 Nikki 的游戏友好参数（TProxy、关 TUN、redir-host、绕过中国大陆 IP，**出厂 \`enabled='0'\` 不开启**，也不修改 Nikki 的访问控制列表）；内嵌 EasyTier \`ET_RPC_PORTAL=127.0.0.1:15888\`（管理口只听本机）；内嵌 SQM fork（\`nss-zk.qos\` 去除了 tc 不支持的 ECN 传参）与预置参数（出厂 SQM 默认关闭）。
+- **内置脚本 \`nikki-health-url.sh\`**：首启自动加入 \`root\` cron（每 5 分钟），用于将 Nikki URLTest 组的测速地址设为 HTTPS 并排除机场信息节点、给 mihomo 补 \`+.lan → 127.0.0.1\` 本地解析；若重启后订阅重下覆盖了默认值，cron 会在 5 分钟内自动修正并热重载。
+- **mihomo-meta 版本**：在 \`Handles.sh\` 中固定为 1.19.36（git 源码包使用 \`PKG_MIRROR_HASH:=skip\`）。

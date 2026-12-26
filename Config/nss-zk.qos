@@ -180,18 +180,13 @@ add_nsstbl() {
 # drops rather than marks. (Tested: NHSS.QSDK.12.5, kernel 6.12, Feb 2026.)
 #
 # We still forward the SQM ECN setting for forward-compatibility: if Qualcomm
-# fixes the firmware, ECN will start working without script changes.
-# If tc rejects the parameter (stock iproute2), we retry without it.
+# AX6 定制：固定不传递 ECN 参数（见 add_nssfq_codel 内注释）。
 add_nssfq_codel() {
 	local iface=$1 speed=$2 target=$3 limit=$4 mtu=$5 opts=$6 ecn=$7
 	local quantum
 
-	local ecn_opt=""
-
-	if [ -n "$ecn" ]; then
-		ecn_opt=$(get_ecn "$ecn")
-		sqm_debug "add_nssfq_codel: ECN requested: ${ecn} -> ${ecn_opt}"
-	fi
+	# 固件 iproute2 tc 不支持 nssfq_codel 的 ecn/noecn 参数且 NSS 固件只丢包不标记 ECN，固定不传避免每次启动报错重试
+	ecn_opt=""
 
 	sqm_debug "add_nssfq_codel: ${iface} speed=${speed} target=${target} limit=${limit} mtu=${mtu} ecn=${ecn_opt:-none} opts=[${opts}]"
 

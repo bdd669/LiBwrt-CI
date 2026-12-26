@@ -116,6 +116,9 @@ jobs:
           {
             echo "WRT_INFO=${WRT_SOURCE%%/*}"
             echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}"
+            WRT_VER=$(TZ=UTC-8 date +"%Y.%m.%d")
+            echo "WRT_VER=$WRT_VER"
+            echo "WRT_TAG=v$WRT_VER-r${{ github.run_number }}"
             echo "WRT_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")"
             echo "WRT_CACHE_PREFIX=$WRT_CACHE_PREFIX"
             echo "WRT_CACHE_TARGET=$WRT_CACHE_TARGET"
@@ -279,7 +282,7 @@ jobs:
         run: |
           cd ./wrt/ && mkdir ./upload/
 
-          cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_DATE".txt
+          cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-v"$WRT_VER".txt
 
           if [[ "$WRT_TEST" != 'true' ]]; then
             echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
@@ -291,7 +294,7 @@ jobs:
             for FILE in $(find ./bin/targets/ -type f -iname "*$WRT_TARGET*") ; do
               EXT=$(basename $FILE | cut -d '.' -f 2-)
               NAME=$(basename $FILE | cut -d '.' -f 1 | grep -io "\($WRT_TARGET\).*")
-              NEW_FILE="$NAME"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_WIFI"-"$WRT_DATE"."$EXT"
+              NEW_FILE="$NAME"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_WIFI"-v"$WRT_VER"."$EXT"
               mv -f $FILE ./upload/$NEW_FILE
             done
 
@@ -314,11 +317,12 @@ jobs:
           ## Redmi AX6 固件（LibWrt 25.12-nss，NSS 硬件加速版）
 
           本 Release 仅包含 Redmi AX6（target：\`qualcommax/$WRT_SUBTARGET\`，机型 \`redmi_ax6-stock\`）的固件与配置备份。
+          - 日期版本号：\`$WRT_TAG\`
+          - 编译时间（UTC+8）：$WRT_DATE
           - LibWrt commit：\`$WRT_HASH\`
           - packages feed commit：\`$WRT_FEEDS_HASH\`
           - 第三方包 commit：$WRT_PKG_COMMITS
           - 内核版本：$WRT_KVER
-          - 编译时间（UTC+8）：$WRT_DATE
 
           ### 固件产物选择
           - \`*redmi_ax6-stock-squashfs-sysupgrade*.bin\`：已刷机设备日常升级用（LuCI 或 sysupgrade）。采用 SMEM 动态分区表，兼容已扩容大分区的 U-Boot。
@@ -352,7 +356,8 @@ jobs:
         if: ${{ !inputs.WRT_TEST }}
         uses: softprops/action-gh-release@master
         with:
-          tag_name: ${{env.WRT_CONFIG}}-${{env.WRT_INFO}}-${{env.WRT_BRANCH}}-${{env.WRT_DATE}}
+          tag_name: ${{env.WRT_TAG}}
+          name: Redmi AX6 v${{ env.WRT_VER }}
           files: |
             ./wrt/upload/*redmi_ax6-stock*sysupgrade*.bin
             ./wrt/upload/*redmi_ax6-stock*factory*
