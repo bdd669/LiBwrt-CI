@@ -48,17 +48,34 @@ grep -q '^PKG_VERSION:=1.19.36' "$MIHOMO_MK" || { echo "ERROR: mihomo 版本替�
 echo "已升级 mihomo-meta 至 1.19.36: $MIHOMO_MK"
 
 # 3b. EasyTier 启动命令注入 ET_RPC_PORTAL（2.6.4 的 config.toml 不支持 rpc_portal 字段，只能走环境变量）
-ET_INIT=$(find "$WRT_DIR/package" -path '*/easytier/root/etc/init.d/easytier' -type f -print -quit 2>/dev/null || true)
-[ -n "$ET_INIT" ] && [ -f "$ET_INIT" ] || { echo "ERROR: 未找到 EasyTier init.d 源文件" >&2; exit 1; }
-if ! grep -q 'ET_RPC_PORTAL=' "$ET_INIT"; then
-	sed -i 's|cd /tmp ; \${easytierbin} -c \${config_file}|cd /tmp ; ET_RPC_PORTAL=127.0.0.1:15888 \${easytierbin} -c \${config_file}|' "$ET_INIT"
-fi
-grep -q 'ET_RPC_PORTAL=127.0.0.1:15888' "$ET_INIT" || { echo "ERROR: EasyTier ET_RPC_PORTAL 注入失败" >&2; exit 1; }
-sh -n "$ET_INIT" || { echo "ERROR: EasyTier init.d 语法错误" >&2; exit 1; }
-echo "已在包源码固化 EasyTier ET_RPC_PORTAL: $ET_INIT"
+# 路径已对照 EasyTier/luci-app-easytier v2.6.4 仓库与 Makefile：init.d 由 luci-app-easytier 子目录的 root/ 提供
+mapfile -t ET_INITS < <(find "$WRT_DIR/package" -path '*/luci-app-easytier/root/etc/init.d/easytier' -type f 2>/dev/null || true)
+[ "${#ET_INITS[@]}" -gt 0 ] || { echo "ERROR: 未找到 EasyTier init.d 源文件（期望 */luci-app-easytier/root/etc/init.d/easytier）" >&2; exit 1; }
+for ET_INIT in "${ET_INITS[@]}"; do
+	if ! grep -q 'ET_RPC_PORTAL=' "$ET_INIT"; then
+		sed -i 's|cd /tmp ; \${easytierbin} -c \${config_file}|cd /tmp ; ET_RPC_PORTAL=127.0.0.1:15888 \${easytierbin} -c \${config_file}|' "$ET_INIT"
+	fi
+	grep -q 'ET_RPC_PORTAL=127.0.0.1:15888' "$ET_INIT" || { echo "ERROR: EasyTier ET_RPC_PORTAL 注入失败: $ET_INIT" >&2; exit 1; }
+	sh -n "$ET_INIT" || { echo "ERROR: EasyTier init.d 语法错误: $ET_INIT" >&2; exit 1; }
+	echo "已在包源码固化 EasyTier ET_RPC_PORTAL: $ET_INIT"
+done
 
 # 3c. 内嵌 nikki 运行配置守护脚本（HTTPS 健康检查 + 排除假节点 + .lan 解析修正）
 install -Dm755 "$GITHUB_WORKSPACE/Config/nikki-health-url.sh" "$WRT_DIR/package/base-files/files/usr/bin/nikki-health-url.sh"
+mkdir -p "$WRT_DIR/package/base-files/files/etc/sysctl.d"
+cat > "$WRT_DIR/package/base-files/files/etc/sysctl.d/99-ax6.conf" <<'SYSCONF'
+kernel.core_pattern=/dev/null
+fs.suid_dumpable=0
+net.core.rmem_max=4194304
+net.core.wmem_max=4194304
+net.ipv4.tcp_rmem=4096 131072 4194304
+net.ipv4.tcp_wmem=4096 16384 4194304
+net.core.netdev_max_backlog=4096
+net.ipv4.tcp_max_syn_backlog=1024
+net.ipv4.tcp_mtu_probing=1
+net.ipv4.tcp_slow_start_after_idle=0
+net.ipv4.ip_local_port_range=16384 65535
+SYSCONF
 echo "已内置 nikki-health-url.sh 至 /usr/bin/"
 
 # 3. 首启初始化脚本 90-ax6-base（uci-defaults，首次启动执行成功后由系统自动删除）
@@ -102,21 +119,7 @@ uci -q add_list uhttpd.main.listen_https='[::]:443'
 uci -q set uhttpd.main.redirect_https='1'
 uci commit uhttpd
 
-# --- sysctl：关闭 core dump（无 swap 防写满 tmpfs）+ socket 缓冲/队列保守调优（上限值不占固定内存） ---
-mkdir -p /etc/sysctl.d
-cat > /etc/sysctl.d/99-ax6.conf <<'SYS'
-kernel.core_pattern=/dev/null
-fs.suid_dumpable=0
-net.core.rmem_max=4194304
-net.core.wmem_max=4194304
-net.ipv4.tcp_rmem=4096 131072 4194304
-net.ipv4.tcp_wmem=4096 16384 4194304
-net.core.netdev_max_backlog=4096
-net.ipv4.tcp_max_syn_backlog=1024
-net.ipv4.tcp_mtu_probing=1
-net.ipv4.tcp_slow_start_after_idle=0
-net.ipv4.ip_local_port_range=16384 65535
-SYS
+# --- sysctl：99-ax6.conf 已随固件静态提供（见 Handles.sh 写入 base-files/etc/sysctl.d） ---
 
 # --- dnsmasq：不拉长缓存 TTL，转发并发上限 150 -> 1000 ---
 uci -q set dhcp.@dnsmasq[0].min_cache_ttl='0'
