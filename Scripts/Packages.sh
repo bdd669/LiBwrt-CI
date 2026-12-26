@@ -58,9 +58,11 @@ UPDATE_PACKAGE() {
 }
 
 # 只保留实际编入固件的 3 个第三方包（argon/nikki/easytier），其余不 clone 以保证构建速度与可复现性。
-# 注意：argon 必须保持 sbwml 源（openwrt-25.12 分支），换成 jerrykuku 会导致 luci-app-argon-config 目录结构不匹配。
 # 已移除原 UPDATE_VERSION 在线改版本函数和 PRIVATE.sh 私有扩展钩子：本项目无私有脚本，版本固定由仓库提交保证可复现。
 
-UPDATE_PACKAGE "argon" "sbwml/luci-theme-argon" "openwrt-25.12"
+# argon 使用 jerrykuku 官方最新稳定版（3.x 已集成主题配置，compat 目录提供 luci-app-argon-config 兼容包）
+UPDATE_PACKAGE "argon" "jerrykuku/luci-theme-argon" "v3.2.3"
+[ -d ./package/luci-theme-argon/compat/luci-app-argon-config ] && cp -rf ./package/luci-theme-argon/compat/luci-app-argon-config ./package/
 UPDATE_PACKAGE "nikki" "nikkinikki-org/OpenWrt-nikki" "main"
-UPDATE_PACKAGE "easytier" "EasyTier/luci-app-easytier" "v2.6.4"
+# easytier 使用官方 main（版本号在 Handles.sh 中自动追最新稳定 Release）
+UPDATE_PACKAGE "easytier" "EasyTier/luci-app-easytier" "main"

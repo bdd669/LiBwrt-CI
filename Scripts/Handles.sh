@@ -50,15 +50,30 @@ sed -i \
 grep -q "^PKG_VERSION:=$MIHOMO_VER" "$MIHOMO_MK" || { echo "ERROR: mihomo 版本替换失败" >&2; exit 1; }
 echo "已升级 mihomo-meta 至 $MIHOMO_TAG: $MIHOMO_MK"
 
-# 3. 删除 argon 登录页大背景图（bg.webp 约 532KB，节省固件空间）
-FEED_DIRS=()
-[ -d "$WRT_DIR/package" ] && FEED_DIRS+=("$WRT_DIR/package")
-[ -d "$WRT_DIR/feeds" ] && FEED_DIRS+=("$WRT_DIR/feeds")
-if [ "${#FEED_DIRS[@]}" -gt 0 ]; then
-	while IFS= read -r BG; do
-		[ -n "$BG" ] || continue
-		rm -f "$BG" && echo "已删除 argon 背景图: $BG"
-	done < <(find "${FEED_DIRS[@]}" -path '*luci-theme-argon*' -name 'bg.webp' 2>/dev/null || true)
+# 3. EasyTier 版本自动追最新稳定 Release（改 version.mk，easytier 与 luci-app-easytier 两个包共用）
+ET_TAG=$(python3 - <<'PY'
+import json, urllib.request
+tag = "v2.7.2"
+try:
+    req = urllib.request.Request("https://api.github.com/repos/EasyTier/EasyTier/releases/latest",
+        headers={"User-Agent": "ax6-ci", "Accept": "application/vnd.github+json"})
+    t = json.load(urllib.request.urlopen(req, timeout=20)).get("tag_name", tag)
+    if t.startswith("v") and all(x.isdigit() for x in t[1:].split(".")):
+        tag = t
+except Exception:
+    pass
+print(tag)
+PY
+)
+ET_VER="${ET_TAG#v}"
+[ -n "$ET_VER" ] || ET_VER="2.7.2"
+ET_VMK=$(find "$WRT_DIR/package" -path '*/luci-app-easytier/version.mk' -type f -print -quit 2>/dev/null || true)
+if [ -n "$ET_VMK" ] && [ -f "$ET_VMK" ]; then
+	sed -i "s/^EASYTIER_VERSION=.*/EASYTIER_VERSION=$ET_VER/" "$ET_VMK"
+	grep -q "^EASYTIER_VERSION=$ET_VER" "$ET_VMK" || { echo "ERROR: EasyTier 版本替换失败" >&2; exit 1; }
+	echo "已设置 EasyTier 版本为 $ET_VER: $ET_VMK"
+else
+	echo "ERROR: 未找到 luci-app-easytier/version.mk" >&2; exit 1
 fi
 
 # 4. 内嵌 SQM NSS fork 脚本（仅替换脚本文件，不预写个人速率）

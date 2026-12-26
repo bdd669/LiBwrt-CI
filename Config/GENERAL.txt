@@ -103,6 +103,8 @@ CONFIG_PACKAGE_mihomo-meta=y
 CONFIG_PACKAGE_yq=y
 CONFIG_PACKAGE_luci-app-easytier=y
 CONFIG_PACKAGE_easytier=y
+# 精简：不编 easytier-web 网页控制台（约 6.25MB 解压体积，用户用 config.toml 管理不需要）
+CONFIG_EASYTIER_INCLUDE_WEBCONSOLE=n
 
 # ========== 明确不要的包 ==========
 CONFIG_PACKAGE_luci-app-upnp=n
