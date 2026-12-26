@@ -70,11 +70,14 @@ ET_VER="${ET_TAG#v}"
 ET_VMK=$(find "$WRT_DIR/package" -path '*/luci-app-easytier/version.mk' -type f -print -quit 2>/dev/null || true)
 if [ -n "$ET_VMK" ] && [ -f "$ET_VMK" ]; then
 	sed -i "s/^EASYTIER_VERSION=.*/EASYTIER_VERSION=$ET_VER/" "$ET_VMK"
-	grep -q "^EASYTIER_VERSION=$ET_VER" "$ET_VMK" || { echo "ERROR: EasyTier 版本替换失败" >&2; exit 1; }
-	echo "已设置 EasyTier 版本为 $ET_VER: $ET_VMK"
-else
-	echo "ERROR: 未找到 luci-app-easytier/version.mk" >&2; exit 1
 fi
+# 上游 Makefile 的 version.mk 定位受 include rules.mk 影响实际失效，直接改两个包 Makefile 的 PKG_VERSION
+for ET_MK in "$WRT_DIR"/package/luci-app-easytier/easytier/Makefile "$WRT_DIR"/package/luci-app-easytier/luci-app-easytier/Makefile; do
+	[ -f "$ET_MK" ] || continue
+	sed -i "s|^PKG_VERSION:=.*|PKG_VERSION:=$ET_VER|" "$ET_MK"
+	grep -q "^PKG_VERSION:=$ET_VER" "$ET_MK" || { echo "ERROR: EasyTier 版本替换失败: $ET_MK" >&2; exit 1; }
+done
+echo "已设置 EasyTier 版本为 $ET_VER（version.mk + 包 Makefile）"
 
 # 4. 内嵌 SQM NSS fork 脚本（仅替换脚本文件，不预写个人速率）
 # 路径 1：base-files /usr/share/sqm-ax6/（供首启兜底）；路径 2：直接替换 feeds 包源文件（包内即 fork 版）
