@@ -2,74 +2,81 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026
 
-PKG_PATH="$GITHUB_WORKSPACE/wrt/package/"
+set -euo pipefail
 
-#预置HomeProxy数据
-if [ -d *"homeproxy"* ]; then
-	echo " "
+# 在 wrt 源码目录执行；feeds 已安装，尚未追加 .config 和 make defconfig。
+WRT_DIR="${GITHUB_WORKSPACE}/wrt"
+SQM_FORK_SRC="${GITHUB_WORKSPACE}/Config/nss-zk.qos"
 
-	HP_RULE="surge"
-	HP_PATH="homeproxy/root/etc/homeproxy"
+[ -d "$WRT_DIR" ] || { echo "ERROR: 未找到源码目录 $WRT_DIR" >&2; exit 1; }
+[ -f "$SQM_FORK_SRC" ] || { echo "ERROR: 未找到 $SQM_FORK_SRC" >&2; exit 1; }
 
-	rm -rf ./$HP_PATH/resources/*
+# 1. 启用内核 IKCONFIG（GENERAL.txt 写 CONFIG_KERNEL_* 会被 defconfig 丢弃，直接改内核 config 文件）
+for KCFG in "$WRT_DIR"/target/linux/generic/config-6.*; do
+	[ -f "$KCFG" ] || continue
+	sed -i \
+		-e 's|^# CONFIG_IKCONFIG is not set|CONFIG_IKCONFIG=y|' \
+		-e 's|^# CONFIG_IKCONFIG_PROC is not set|CONFIG_IKCONFIG_PROC=y|' \
+		"$KCFG"
+	# 若原文件缺少该项则补上，并做最终校验
+	grep -q '^CONFIG_IKCONFIG=y' "$KCFG" || echo 'CONFIG_IKCONFIG=y' >> "$KCFG"
+	grep -q '^CONFIG_IKCONFIG_PROC=y' "$KCFG" || echo 'CONFIG_IKCONFIG_PROC=y' >> "$KCFG"
+	echo "已启用 IKCONFIG: $KCFG"
+done
 
-	git clone -q --depth=1 --single-branch --branch "release" "https://github.com/Loyalsoldier/surge-rules.git" ./$HP_RULE/
-	cd ./$HP_RULE/ && RES_VER=$(git log -1 --pretty=format:'%s' | grep -o "[0-9]*")
-
-	echo $RES_VER | tee china_ip4.ver china_ip6.ver china_list.ver gfw_list.ver
-	awk -F, '/^IP-CIDR,/{print $2 > "china_ip4.txt"} /^IP-CIDR6,/{print $2 > "china_ip6.txt"}' cncidr.txt
-	sed 's/^\.//g' direct.txt > china_list.txt ; sed 's/^\.//g' gfw.txt > gfw_list.txt
-	mv -f ./{china_*,gfw_list}.{ver,txt} ../$HP_PATH/resources/
-
-	cd .. && rm -rf ./$HP_RULE/
-
-	cd $PKG_PATH && echo "homeproxy date has been updated!"
+# 2. 删除 argon 登录页大背景图（bg.webp 约 532KB，节省固件空间）
+FEED_DIRS=()
+[ -d "$WRT_DIR/package" ] && FEED_DIRS+=("$WRT_DIR/package")
+[ -d "$WRT_DIR/feeds" ] && FEED_DIRS+=("$WRT_DIR/feeds")
+if [ "${#FEED_DIRS[@]}" -gt 0 ]; then
+	while IFS= read -r BG; do
+		[ -n "$BG" ] || continue
+		rm -f "$BG" && echo "已删除 argon 背景图: $BG"
+	done < <(find "${FEED_DIRS[@]}" -path '*luci-theme-argon*' -name 'bg.webp' 2>/dev/null || true)
 fi
 
-#启用内核 IKCONFIG (Config-kernel.in 未声明 KERNEL_IKCONFIG, 写 GENERAL.txt 会被 defconfig 丢弃)
-KCFG=$(ls "$GITHUB_WORKSPACE/wrt/target/linux/generic/config-6."* 2>/dev/null | head -1)
-if [ -f "$KCFG" ]; then
-	sed -i 's|^# CONFIG_IKCONFIG is not set|CONFIG_IKCONFIG=y|; s|^# CONFIG_IKCONFIG_PROC is not set|CONFIG_IKCONFIG_PROC=y|' "$KCFG"
-	grep -q '^CONFIG_IKCONFIG=y' "$KCFG" && echo "ikconfig enabled (/proc/config.gz)"
-fi
+# 3. 首启初始化脚本 90-ax6-base（uci-defaults，首次启动执行成功后由系统自动删除）
+#    内嵌 NSS SQM fork 到 base-files 的 /usr/share/sqm-ax6/（不放 /usr/lib/sqm/，避免与 sqm-scripts-nss 包文件所有权冲突导致 apk 报错）
+mkdir -p "$WRT_DIR/package/base-files/files/usr/share/sqm-ax6"
+cp "$SQM_FORK_SRC" "$WRT_DIR/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
+chmod 755 "$WRT_DIR/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
 
-#引入 luci-app-oxidns —— v6 已移除（DNS 分流由 dnsmasq 承担）
-
-#删除 argon 登录页大背景图 (bg.webp 532KB)
-ARGON_BG=$(find "$PKG_PATH" "$GITHUB_WORKSPACE/wrt/feeds" -path '*luci-theme-argon*' -name 'bg.webp' 2>/dev/null | head -1)
-if [ -n "$ARGON_BG" ]; then
-	rm -f "$ARGON_BG" && echo "argon bg.webp removed: $ARGON_BG"
-fi
-
-#v7: 内嵌 AX6 最小开箱配置（uci-defaults，首次启动自动执行一次）
-# 只固化「不设就出真问题」的两项；其余全部刷机后手动配
-UD="$GITHUB_WORKSPACE/wrt/package/base-files/files/etc/uci-defaults"
-mkdir -p "$UD"
-
-cat > "$UD/90-ax6-base" <<'UDEOF'
+UD_DIR="$WRT_DIR/package/base-files/files/etc/uci-defaults"
+mkdir -p "$UD_DIR"
+# 未加引号的 heredoc 让构建期的 ${WRT_IP:-192.168.2.1} 展开固化为默认 LAN IP；脚本内其余内容无 shell 变量
+cat > "$UD_DIR/90-ax6-base" <<UDEOF
 #!/bin/sh
-# 光猫 PPPoE 拨号，上游 MTU 1492；不设则 IPv6 大包黑洞（支付宝/HTTPS 大响应卡死）
+# AX6 开箱基础配置：由固件首次启动执行一次。
+# 幂等保护：保留配置升级（sysupgrade 不带 -n）时跳过，避免覆盖用户已修改的配置；
+# 恢复出厂或全新刷机（overlay 全新或标记未备份）时正常执行。
+[ -f /etc/.ax6-base.done ] && exit 0
+
+# --- 网络：PPPoE MTU 与 LAN 默认网段 ---
+# 光猫 PPPoE 上游 MTU 1492；不设则 IPv6 大包黑洞
 uci -q set network.wan.mtu='1492'
 uci -q set network.wan6.mtu='1492'
-# LAN 默认 192.168.2.1：国内光猫普遍是 192.168.1.1，若 LAN 也用 192.168.1.x 会导致 WAN/LAN 同网段路由冲突
+# LAN 默认 ${WRT_IP:-192.168.2.1}/24：避开国内光猫常见的 192.168.1.1 网段冲突
 uci -q delete network.lan.ipaddr
-uci -q add_list network.lan.ipaddr='192.168.2.1/24'
+uci -q add_list network.lan.ipaddr='${WRT_IP:-192.168.2.1}/24'
 uci -q delete network.lan.netmask
-# pbuf(START=95) 会把 cpufreq(START=15) 覆盖成 performance，两处都写才生效
+uci commit network
+
+# --- 调频与 NSS 收包队列：schedutil 调频 + 增大 core0 n2h 队列防丢包 ---
+# pbuf(START=95) 会覆盖 cpufreq(START=15)，两处都写才生效
 uci -q set pbuf.opt.scaling_governor='schedutil'
-# NSS core0 收包队列上限 256 -> 1024（实测有 pbuf 分配失败/队列溢出计数，多占约 2MB）
 uci -q set pbuf.opt.n2h_queue_limit_core0='1024'
 uci -q set cpufreq.cpufreq.governor0='schedutil'
-uci commit network
 uci commit pbuf
 uci commit cpufreq
-# LuCI 自带自签证书 HTTPS（px5g-openssl 5KB 已编入），防明文 Cookie 嗅探
+
+# --- uhttpd：启用自带证书 HTTPS 并跳转，防明文 Cookie 嗅探 ---
 uci -q delete uhttpd.main.listen_https
 uci -q add_list uhttpd.main.listen_https='0.0.0.0:443'
 uci -q add_list uhttpd.main.listen_https='[::]:443'
 uci -q set uhttpd.main.redirect_https='1'
 uci commit uhttpd
-# 413MB 无 swap：禁止 core dump 写 tmpfs；socket 缓冲/队列保守调优（都是上限，不占固定内存）
+
+# --- sysctl：关闭 core dump（无 swap 防写满 tmpfs）+ socket 缓冲/队列保守调优（上限值不占固定内存） ---
 mkdir -p /etc/sysctl.d
 cat > /etc/sysctl.d/99-ax6.conf <<'SYS'
 kernel.core_pattern=/dev/null
@@ -84,22 +91,26 @@ net.ipv4.tcp_mtu_probing=1
 net.ipv4.tcp_slow_start_after_idle=0
 net.ipv4.ip_local_port_range=16384 65535
 SYS
-# dnsmasq：不强制拉长缓存 TTL（默认 3600 会固化记录），转发并发上限 150->1000
+
+# --- dnsmasq：不拉长缓存 TTL，转发并发上限 150 -> 1000 ---
 uci -q set dhcp.@dnsmasq[0].min_cache_ttl='0'
 uci -q set dhcp.@dnsmasq[0].dnsforwardmax='1000'
 uci commit dhcp
-# ttyd 默认不自启（省 4.3MB 常驻内存），需要网页终端时在 LuCI 终端页或 /etc/init.d/ttyd start 手动启动
+
+# --- ttyd：默认不自启省内存（保留链接，用户在 LuCI 或 init.d 手动启用后重启有效） ---
 uci -q set ttyd.@ttyd[0].enable='0'
 uci commit ttyd
-# 禁用 set-irq-affinity（它会把 rps_cpus 写成 f，与 NSS 绑核冲突；保留 smp_affinity 的 edma 绑核）
+
+# --- 禁用 set-irq-affinity：避免它把 rps_cpus 写成 f 与 NSS 绑核冲突 ---
 /etc/init.d/set-irq-affinity disable 2>/dev/null || rm -f /etc/rc.d/S99set-irq-affinity
-# 确保 NSS SQM 使用内嵌的 fork 版（兜底；构建时已替换 feeds 源文件）
-[ -f /usr/share/sqm-ax6/nss-zk.qos ] && cp /usr/share/sqm-ax6/nss-zk.qos /usr/lib/sqm/nss-zk.qos
-# LibWrt 默认启用了 cake 软件队列（在 NSS 上走 CPU），改为 NSS 硬件队列脚本
-# 精调：4400kbps 上行时脚本自动算的 limit 只有 5p 被 MINLIMIT=200 抬到 200p（约 550ms 缓冲），
-# 显式 elimit=48 把最坏队列压到约 132ms；interval 50ms 让 CoDel 反应更快；target 4ms（单包串行 2.8ms，不宜再低）
-# 注意：以后上行带宽恢复变大（如 >20Mbps）时需相应调大 elimit，或删掉 elimit 让脚本按 MAXQLIMIT_MS 自动算
+
+# --- SQM：内嵌 fork 兜底拷贝；默认关闭，仅预置 NSS fq_codel 参数供用户按需开启 ---
+# 关于启动日志中 'tc: Illegal, ECN not supported' 及随后的 Retry：属预期无害重试。
+# fork 脚本会先带 ecn/noecn 参数调 tc，原版 iproute2 不支持该参数时自动去掉重试即成功；
+# NSS 固件实测只丢包不做 ECN 标记，因此不强行设置 IECN/EECN，保持脚本默认回退。
+[ -f /usr/share/sqm-ax6/nss-zk.qos ] && cp -f /usr/share/sqm-ax6/nss-zk.qos /usr/lib/sqm/nss-zk.qos
 if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
+	uci -q set sqm.@queue[0].enabled='0'
 	uci -q set sqm.@queue[0].interface='wan'
 	uci -q set sqm.@queue[0].qdisc='fq_codel'
 	uci -q set sqm.@queue[0].script='nss-zk.qos'
@@ -112,27 +123,28 @@ if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
 	uci -q set sqm.@queue[0].iqdisc_opts='interval 50ms'
 	uci commit sqm
 fi
+
+touch /etc/.ax6-base.done
+# 让标记文件随保留配置升级一起备份（恢复出厂 -n 不备份，标记随之消失）
+grep -qxF '/etc/.ax6-base.done' /etc/sysupgrade.conf 2>/dev/null || echo '/etc/.ax6-base.done' >> /etc/sysupgrade.conf
 exit 0
 UDEOF
+chmod 755 "$UD_DIR/90-ax6-base"
+echo "已生成首启脚本: $UD_DIR/90-ax6-base (LAN=${WRT_IP:-192.168.2.1})"
 
-echo "AX6 uci-defaults added (90-ax6-base: mtu/schedutil/HTTPS/sysctl/SQM)"
-
-# v8: 不预置 DNS 代理/分流（由用户按需配置），固件只保留最简 dnsmasq
-
-# v8: 内嵌 JuliusBairaktaris/sqm-scripts-nss fork 20260216（替代 qosmio 原版 7 层队列）
-# 注意：只放 /usr/share/sqm-ax6/，绝不放 /usr/lib/sqm/ —— 后者归 sqm-scripts-nss 包所有，
-# 若 base-files 也提供同路径文件，apk 安装会报 "trying to overwrite ... owned by base-files"。
-# 由 90-ax6-base 在首次开机复制到 /usr/lib/sqm/nss-zk.qos（pre-init，S50sqm 之前）。
-mkdir -p "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6"
-cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
-chmod 755 "$GITHUB_WORKSPACE/wrt/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
-echo "SQM NSS fork embedded (version 20260216, via /usr/share/sqm-ax6)"
-
-# v8: 直接把 fork 版 nss-zk.qos 替换进 feeds 源文件，包内即 fork 版（apk 升级/保留配置都不会回退到旧 7 层脚本）
-SQM_SRC=$(find "$GITHUB_WORKSPACE/wrt/feeds" -path "*sqm-scripts-nss*" -name "nss-zk.qos" 2>/dev/null | head -1)
-if [ -n "$SQM_SRC" ]; then
-	cp "$GITHUB_WORKSPACE/Config/nss-zk.qos" "$SQM_SRC"
-	echo "SQM NSS fork replaced in feed: $SQM_SRC"
-else
-	echo "WARNING: 未找到 feeds 中 sqm-scripts-nss 的 nss-zk.qos，跳过替换（首启兜底拷贝仍生效）"
+# 4. 将 fork 版 nss-zk.qos 直接替换进 feeds 源文件，包内即 fork 版（升级/保留配置不回退）
+FEED_SQM="$WRT_DIR/feeds/sqm_scripts_nss/sqm-scripts-nss/files/nss-zk.qos"
+if [ ! -f "$FEED_SQM" ]; then
+	FEED_SQM=$(find "$WRT_DIR/feeds" \( -path "*sqm-scripts-nss*" -o -path "*sqm_scripts_nss*" \) -name 'nss-zk.qos' -print -quit 2>/dev/null || true)
 fi
+if [ -z "$FEED_SQM" ] || [ ! -f "$FEED_SQM" ]; then
+	echo "ERROR: 未找到 feeds 中 sqm-scripts-nss 的 nss-zk.qos，拒绝静默跳过" >&2
+	exit 1
+fi
+
+cp "$SQM_FORK_SRC" "$FEED_SQM"
+if ! cmp -s "$SQM_FORK_SRC" "$FEED_SQM"; then
+	echo "ERROR: 替换后 $FEED_SQM 与 $SQM_FORK_SRC 不一致" >&2
+	exit 1
+fi
+echo "已替换并校验 feeds SQM 脚本: $FEED_SQM"

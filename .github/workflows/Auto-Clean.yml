@@ -1,27 +1,32 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
+# 定时清理旧的 workflow 运行记录（保留固件 Release 与 tag）
 name: Auto-Clean
 
 on:
-  #自动清理：每天早上5点
+  # 每天 UTC 21:21（北京时间次日 05:21）执行
   schedule:
     - cron: 21 21 * * *
-  #手动清理
+  # 允许手动触发
   workflow_dispatch:
 
-permissions: write-all
+permissions:
+  contents: write
+  actions: write
 
 jobs:
   auto_clean:
     runs-on: ubuntu-latest
     steps:
-      - name: Delete old Releases and Workflows
+      - name: Delete old workflow runs only
         uses: ophub/delete-releases-workflows@main
         with:
-          gh_token: ${{secrets.GITHUB_TOKEN}}
-          delete_releases: true
-          releases_keep_latest: 0
-          delete_tags: true
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          # 永不删除固件 Release 和 git tag
+          delete_releases: false
+          releases_keep_latest: 90
+          delete_tags: false
+          # 仅清理 14 天前的 workflow 运行记录
           delete_workflows: true
-          workflows_keep_day: 0
+          workflows_keep_day: 14

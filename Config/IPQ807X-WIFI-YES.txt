@@ -1,4 +1,6 @@
+# Redmi AX6 目标平台（顺序固定：CI 按首行解析 target，第二行解析 subtarget）
 CONFIG_TARGET_qualcommax=y
 CONFIG_TARGET_qualcommax_ipq807x=y
-CONFIG_TARGET_DEVICE_qualcommax_ipq807x_DEVICE_redmi_ax6=y
+
+# 只编译 -stock 机型：采用 SMEM 动态分区表，不写死旧分区偏移，兼容已扩容大分区的 U-Boot
 CONFIG_TARGET_DEVICE_qualcommax_ipq807x_DEVICE_redmi_ax6-stock=y

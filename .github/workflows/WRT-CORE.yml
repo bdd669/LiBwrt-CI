@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-#云编译公用核心
+# 可复用固件编译核心（当前仅供 QCA-ALL.yml 构建 Redmi AX6）
 name: WRT-CORE
 
 on:
@@ -25,9 +25,6 @@ on:
       WRT_IP:
         required: true
         type: string
-      WRT_PW:
-        required: true
-        type: string
       WRT_REPO:
         required: true
         type: string
@@ -45,6 +42,11 @@ on:
         default: false
         type: boolean
 
+# 发布 Release 需要 contents: write；cache-rollover 任务清理旧缓存需要 actions: write
+permissions:
+  contents: write
+  actions: write
+
 env:
   GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
   WRT_CONFIG: ${{inputs.WRT_CONFIG}}
@@ -53,7 +55,6 @@ env:
   WRT_SSID: ${{inputs.WRT_SSID}}
   WRT_WORD: ${{inputs.WRT_WORD}}
   WRT_IP: ${{inputs.WRT_IP}}
-  WRT_PW: ${{inputs.WRT_PW}}
   WRT_REPO: ${{inputs.WRT_REPO}}
   WRT_BRANCH: ${{inputs.WRT_BRANCH}}
   WRT_SOURCE: ${{inputs.WRT_SOURCE}}
@@ -184,6 +185,19 @@ jobs:
           $GITHUB_WORKSPACE/Scripts/Handles.sh
           $GITHUB_WORKSPACE/.github/scripts/prepare-i2c-tools.sh
 
+          # 记录第三方包与 packages feed 提交，供 Release 说明追溯版本
+          PKG_COMMITS=""
+          for DIR in ./package/*; do
+            if [ -d "$DIR/.git" ]; then
+              PKG_COMMITS="$PKG_COMMITS $(basename "$DIR")@$(git -C "$DIR" rev-parse --short HEAD)"
+            fi
+          done
+          FEEDS_HASH=$(git -C ./feeds/packages rev-parse --short HEAD 2>/dev/null || echo unknown)
+          {
+            echo "WRT_FEEDS_HASH=$FEEDS_HASH"
+            echo "WRT_PKG_COMMITS=${PKG_COMMITS# }"
+          } >> "$GITHUB_ENV"
+
       - name: Custom Settings
         run: |
           cd ./wrt/
@@ -271,7 +285,8 @@ jobs:
             echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
             echo "WRT_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^luci-(app|theme)[^ ]*' {} \; | tr '\n' ' ')" >> $GITHUB_ENV
 
-            find ./bin/targets/ -iregex ".*\(buildinfo\|json\|sha256sums\|packages\)$" -exec rm -rf {} +
+            # 不删除上游 sha256sums 校验文件
+            find ./bin/targets/ -iregex ".*\(buildinfo\|json\|packages\)$" -exec rm -rf {} +
 
             for FILE in $(find ./bin/targets/ -type f -iname "*$WRT_TARGET*") ; do
               EXT=$(basename $FILE | cut -d '.' -f 2-)
@@ -285,33 +300,65 @@ jobs:
             make clean -j$(nproc)
           fi
 
+          # 为 upload 目录中的最终文件生成校验和（随 Release 一起上传）
+          (
+            cd ./upload
+            find . -maxdepth 1 -type f ! -name 'SHA256SUMS' -printf '%P\n' | LC_ALL=C sort | xargs -r sha256sum > SHA256SUMS
+          )
+
+      - name: Generate Release Notes
+        if: ${{ !inputs.WRT_TEST }}
+        run: |
+          cd ./wrt/
+          cat > ./RELEASE_BODY.md <<EOF
+          ## Redmi AX6 固件（LibWrt 25.12-nss，NSS 硬件加速版）
+
+          本 Release 仅包含 Redmi AX6（target：\`qualcommax/$WRT_SUBTARGET\`，机型 \`redmi_ax6-stock\`）的固件与配置备份。
+          - LibWrt commit：\`$WRT_HASH\`
+          - packages feed commit：\`$WRT_FEEDS_HASH\`
+          - 第三方包 commit：$WRT_PKG_COMMITS
+          - 内核版本：$WRT_KVER
+          - 编译时间（UTC+8）：$WRT_DATE
+
+          ### 固件产物选择
+          - \`*redmi_ax6-stock-squashfs-sysupgrade*.bin\`：已刷机设备日常升级用（LuCI 或 sysupgrade）。采用 SMEM 动态分区表，兼容已扩容大分区的 U-Boot。
+          - \`*redmi_ax6-stock-squashfs-factory*.ubi\`：factory / U-Boot 首刷镜像，用于 U-Boot 下的首次刷机或恢复（原厂系统首次刷机请按对应教程操作并先备份 ART 分区）。
+          - \`Config-*.txt\`：本次编译完整 \`.config\` 备份。
+          - \`SHA256SUMS\`：发布文件的 SHA256 校验和。
+
+          ### 默认配置与使用提示
+          - 管理地址（LAN）：\`http://$WRT_IP\` 或 \`https://$WRT_IP\`（主机名 \`$WRT_NAME\`）
+          - LuCI：argon 主题、简体中文；默认开启自签 HTTPS（HTTP 自动跳转 HTTPS），首次访问浏览器提示证书不受信任属正常现象。
+          - 登录密码：root 默认无密码，首次登录后请立即设置管理员密码。
+          - WiFi：默认 SSID \`$WRT_SSID\`，初始密码 \`$WRT_WORD\`（PSK2/CCMP，国家码 CN）。**连接后请尽快修改 WiFi 密码**。
+          - 默认开启：LuCI、NSS 硬件加速、cpufreq \`schedutil\`。
+          - 默认关闭：SQM（内嵌 NSS fork \`nss-zk.qos\`，出厂参数 500000/4400，请按自家带宽确认后再开启）、nikki、easytier、ttyd。
+
+          ### 校验
+          下载固件与 \`SHA256SUMS\` 放在同一目录后执行：\`sha256sum -c --ignore-missing SHA256SUMS\`
+
+          LuCI 插件：$WRT_LIST
+          EOF
+
+      - name: Upload Config Artifact (TEST)
+        if: ${{ inputs.WRT_TEST }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: config-${{env.WRT_CONFIG}}-${{github.run_number}}
+          path: ./wrt/upload/
+          retention-days: 7
+
       - name: Release Firmware
+        if: ${{ !inputs.WRT_TEST }}
         uses: softprops/action-gh-release@master
         with:
           tag_name: ${{env.WRT_CONFIG}}-${{env.WRT_INFO}}-${{env.WRT_BRANCH}}-${{env.WRT_DATE}}
-          files: ./wrt/upload/*.*
-          body: |
-            这是个平台固件包，内含多个设备！
-            请注意选择你需要的设备固件！
-            不要问，刷就完事了！
-
-            全系带开源硬件加速，别问了！
-
-            源码：${{env.WRT_REPO}}
-            分支：${{env.WRT_BRANCH}}
-            提交：${{env.WRT_HASH}}
-
-            配置：${{env.WRT_CONFIG}}
-            平台：${{env.WRT_TARGET}}
-
-            登录地址：${{env.WRT_IP}}
-            登录密码：${{env.WRT_PW}}
-
-            WIFI名称：${{env.WRT_SSID}}
-            WIFI密码：${{env.WRT_WORD}}
-
-            内核版本：${{env.WRT_KVER}}
-            插件列表：${{env.WRT_LIST}}
+          files: |
+            ./wrt/upload/*redmi_ax6-stock*sysupgrade*.bin
+            ./wrt/upload/*redmi_ax6-stock*factory*
+            ./wrt/upload/Config-*.txt
+            ./wrt/upload/SHA256SUMS
+          body_path: ./wrt/RELEASE_BODY.md
 
   cache-rollover:
     name: Roll cache generations
