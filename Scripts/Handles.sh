@@ -79,6 +79,58 @@ for ET_MK in "$WRT_DIR"/package/luci-app-easytier/easytier/Makefile "$WRT_DIR"/p
 done
 echo "已设置 EasyTier 版本为 $ET_VER（version.mk + 包 Makefile）"
 
+# 3b. EasyTier 包源码补丁（编译期固化，刷机/升级后仍生效）：
+#   a) rpc_portal 只监听本机（2.7.x config.toml 顶层 rpc_portal 字段不生效，只能命令行 -r）
+#   b) EasyTier 防火墙区域收紧：input/forward 由 ACCEPT 改为 DROP（代理子网访问 LAN 走用户态代理，不受影响；保留 output）
+#   c) 端口相同时不再重复添加 easytier_udp（tcp+udp 规则已包含 udp）
+ET_INIT=$(find "$WRT_DIR/package" -path '*/luci-app-easytier/root/etc/init.d/easytier' -type f -print -quit 2>/dev/null || true)
+[ -n "$ET_INIT" ] && [ -f "$ET_INIT" ] || { echo "ERROR: 未找到 EasyTier init.d 源文件（期望 */luci-app-easytier/root/etc/init.d/easytier）" >&2; exit 1; }
+python3 - "$ET_INIT" <<'PYET'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+
+# a) 配置模式启动命令加入 -r 127.0.0.1:15888
+old = "cd /tmp ; ${easytierbin} -c ${config_file} --console-log-level ${log}"
+new = "cd /tmp ; ${easytierbin} -c ${config_file} -r 127.0.0.1:15888 --console-log-level ${log}"
+if "127.0.0.1:15888" not in s:
+    assert s.count(old) == 1, "EasyTier 启动命令行锚点数量异常"
+    s = s.replace(old, new, 1)
+
+# b) 新建区域使用 DROP，并对已存在区域也强制收紧（保留 output ACCEPT）
+assert s.count("uci set firewall.easytierzone.input='ACCEPT'") == 1, "EasyTier input 锚点异常"
+assert s.count("uci set firewall.easytierzone.forward='ACCEPT'") == 1, "EasyTier forward 锚点异常"
+s = s.replace("uci set firewall.easytierzone.input='ACCEPT'", "uci set firewall.easytierzone.input='DROP'")
+s = s.replace("uci set firewall.easytierzone.forward='ACCEPT'", "uci set firewall.easytierzone.forward='DROP'")
+block = """\t\t\t\t\tuci set firewall.easytierzone.network='EasyTier'
+\t\t\tfi
+\t\telse"""
+enforce = """\t\t\t\t\tuci set firewall.easytierzone.network='EasyTier'
+\t\t\tfi
+\t\t\t# AX6: 强制收紧 EasyTier 区域（input/forward DROP；代理子网访问 LAN 走用户态代理，无需 forward）
+\t\t\tif [ -n "$(uci -q get firewall.easytierzone)" ]; then
+\t\t\t\tuci set firewall.easytierzone.input='DROP'
+\t\t\t\tuci set firewall.easytierzone.forward='DROP'
+\t\t\tfi
+\t\telse"""
+if "强制收紧 EasyTier 区域" not in s:
+    assert s.count(block) == 1, "EasyTier 区域块锚点异常"
+    s = s.replace(block, enforce, 1)
+
+# c) tcp_port 与 udp_port 相同时跳过重复的 easytier_udp 规则
+old_udp = 'if [ ! -z "$udp_port" ] ; then'
+new_udp = 'if [ ! -z "$udp_port" ] && [ "$udp_port" != "$tcp_port" ] ; then'
+if new_udp not in s:
+    assert s.count(old_udp) == 1, "EasyTier udp_port 锚点异常"
+    s = s.replace(old_udp, new_udp, 1)
+
+open(p, "w", encoding="utf-8").write(s)
+PYET
+sh -n "$ET_INIT" || { echo "ERROR: 补丁后 EasyTier init.d 语法错误" >&2; exit 1; }
+grep -q '127.0.0.1:15888' "$ET_INIT" || { echo "ERROR: EasyTier rpc 补丁未生效" >&2; exit 1; }
+grep -q "easytierzone.input='DROP'" "$ET_INIT" || { echo "ERROR: EasyTier zone 补丁未生效" >&2; exit 1; }
+echo "已补丁 EasyTier init.d（rpc 本机监听 + zone input/forward DROP + 去重 UDP 规则）: $ET_INIT"
+
 # 4. 内嵌 SQM NSS fork 脚本（仅替换脚本文件，不预写个人速率）
 # 路径 1：base-files /usr/share/sqm-ax6/（供首启兜底）；路径 2：直接替换 feeds 包源文件（包内即 fork 版）
 install -Dm755 "$SQM_FORK_SRC" "$WRT_DIR/package/base-files/files/usr/share/sqm-ax6/nss-zk.qos"
@@ -129,6 +181,10 @@ if uci -q get sqm.@queue[0] >/dev/null 2>&1; then
 	uci -q set sqm.@queue[0].script='nss-zk.qos'
 	uci commit sqm
 fi
+
+# ttyd 默认不自启（需要网页终端时在 LuCI 手动启用）
+uci -q set ttyd.@ttyd[0].enable='0'
+uci commit ttyd
 
 # 禁用 set-irq-affinity（它把 rps_cpus 写 f，与固件默认 NSS IRQ 绑核冲突）
 /etc/init.d/set-irq-affinity disable 2>/dev/null || rm -f /etc/rc.d/S99set-irq-affinity
