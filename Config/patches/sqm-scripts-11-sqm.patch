@@ -1,0 +1,44 @@
+--- a/platform/openwrt/sqm-hotplug
++++ b/platform/openwrt/sqm-hotplug
+@@ -23,19 +23,30 @@
+     config_foreach list_ports device "$devname"
+ }
+ 
+-ALL_DEVICES=$(echo $DEVICE $(uci -q get network.$INTERFACE.ifname) $(ports_for_device $(uci -q get network.$INTERFACE.device)) | tr ' ' '\n' | sort -u)
++# 仅操作绑定了当前逻辑接口（$INTERFACE）的 SQM 队列：wan6/lan/EasyTier 变动不影响 wan 队列
++TARGET_IFACES=""
++collect_queue_iface() {
++    local section="$1" iface
++    config_get iface "$section" "interface"
++    [ -n "$iface" ] && [ "$iface" = "$INTERFACE" ] && TARGET_IFACES="$TARGET_IFACES $iface"
++}
++config_load sqm
++config_foreach collect_queue_iface queue
++[ -n "$TARGET_IFACES" ] || exit 0
+ 
+-restart_sqm() {
+-    for dev in $ALL_DEVICES; do
+-        /usr/lib/sqm/run.sh stop $dev
+-        /usr/lib/sqm/run.sh start $dev
+-    done
++# 子 shell 清除 hotplug 环境变量，防止泄漏进 run.sh/队列脚本误判接口
++run_sqm() {
++    ( unset ACTION INTERFACE DEVICE; exec /usr/lib/sqm/run.sh "$@" )
+ }
+ 
+-[ "$ACTION" = ifup ] && /etc/init.d/sqm enabled && restart_sqm
+-
+-if [ "$ACTION" = ifdown ]; then
+-    for dev in $ALL_DEVICES; do
+-        /usr/lib/sqm/run.sh stop $dev
++if [ "$ACTION" = ifup ]; then
++    /etc/init.d/sqm enabled || exit 0
++    for iface in $TARGET_IFACES; do
++        run_sqm stop "$iface"
++        run_sqm start "$iface"
++    done
++elif [ "$ACTION" = ifdown ]; then
++    for iface in $TARGET_IFACES; do
++        run_sqm stop "$iface"
+     done
+ fi

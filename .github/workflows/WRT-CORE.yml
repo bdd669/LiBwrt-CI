@@ -16,12 +16,6 @@ on:
       WRT_NAME:
         required: true
         type: string
-      WRT_SSID:
-        required: true
-        type: string
-      WRT_WORD:
-        required: true
-        type: string
       WRT_IP:
         required: true
         type: string
@@ -48,12 +42,9 @@ permissions:
   actions: write
 
 env:
-  GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
   WRT_CONFIG: ${{inputs.WRT_CONFIG}}
   WRT_THEME: ${{inputs.WRT_THEME}}
   WRT_NAME: ${{inputs.WRT_NAME}}
-  WRT_SSID: ${{inputs.WRT_SSID}}
-  WRT_WORD: ${{inputs.WRT_WORD}}
   WRT_IP: ${{inputs.WRT_IP}}
   WRT_REPO: ${{inputs.WRT_REPO}}
   WRT_BRANCH: ${{inputs.WRT_BRANCH}}
@@ -70,7 +61,9 @@ jobs:
       cache_key: ${{steps.clone-code.outputs.cache_key}}
     steps:
       - name: Checkout Projects
-        uses: actions/checkout@main
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
 
       - name: Initialization Environment
         env:
@@ -154,7 +147,7 @@ jobs:
       - name: Restore Build Cache
         id: cache-restore
         if: ${{ !inputs.WRT_TEST }}
-        uses: actions/cache/restore@main
+        uses: actions/cache/restore@3edfce9056124e459a23f683a21433670d47daca
         with:
           key: ${{env.WRT_CACHE_KEY}}
           restore-keys: ${{env.WRT_CACHE_PREFIX}}-
@@ -181,6 +174,8 @@ jobs:
           ./scripts/feeds install -a
 
       - name: Custom Packages
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cd ./wrt/
 
@@ -195,6 +190,8 @@ jobs:
               PKG_COMMITS="$PKG_COMMITS $(basename "$DIR")@$(git -C "$DIR" rev-parse --short HEAD)"
             fi
           done
+          ET_VER=$(sed -n 's/^PKG_VERSION:=//p' ./package/easytier/Makefile 2>/dev/null || true)
+          [ -n "$ET_VER" ] && PKG_COMMITS="$PKG_COMMITS easytier@$ET_VER"
           FEEDS_HASH=$(git -C ./feeds/packages rev-parse --short HEAD 2>/dev/null || echo unknown)
           {
             echo "WRT_FEEDS_HASH=$FEEDS_HASH"
@@ -250,7 +247,7 @@ jobs:
       - name: Upload Build Reports
         if: ${{ !inputs.WRT_TEST && always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: build-reports-${{env.WRT_CONFIG}}-${{env.WRT_INFO}}-${{github.run_attempt}}
           path: ./build-reports/
@@ -258,7 +255,7 @@ jobs:
 
       - name: Save Build Cache
         if: ${{ !inputs.WRT_TEST && success() && steps.cache-restore.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@main
+        uses: actions/cache/save@3edfce9056124e459a23f683a21433670d47daca
         with:
           key: ${{env.WRT_CACHE_KEY}}
           path: |
@@ -316,6 +313,8 @@ jobs:
           cat > ./RELEASE_BODY.md <<EOF
           ## Redmi AX6 固件（LibWrt 25.12-nss，NSS 硬件加速版）
 
+          > 实验分支 \`$WRT_BRANCH\`：代理插件为 Nikki RS（clash-rs），非默认稳定版。
+
           本 Release 仅包含 Redmi AX6（target：\`qualcommax/$WRT_SUBTARGET\`，机型 \`redmi_ax6-stock\`）的固件与配置备份。
           - 日期版本号：\`$WRT_TAG\`
           - 编译时间（UTC+8）：$WRT_DATE
@@ -331,12 +330,12 @@ jobs:
           - \`SHA256SUMS\`：发布文件的 SHA256 校验和。
 
           ### 默认配置与使用提示
-          - 管理地址（LAN）：\`http://$WRT_IP\` 或 \`https://$WRT_IP\`（主机名 \`$WRT_NAME\`）
-          - LuCI：argon 主题、简体中文；默认开启自签 HTTPS（HTTP 自动跳转 HTTPS），首次访问浏览器提示证书不受信任属正常现象。
+          - 管理地址（LAN）：\`http://$WRT_IP\`（主机名 \`$WRT_NAME\`）
+          - LuCI：argon 主题、简体中文；保持上游默认仅 HTTP（未预置自签 HTTPS）。
           - 登录密码：root 默认无密码，首次登录后请立即设置管理员密码。
-          - WiFi：默认 SSID \`$WRT_SSID\`，初始密码 \`$WRT_WORD\`（PSK2/CCMP，国家码 CN）。**连接后请尽快修改 WiFi 密码**。
+          - WiFi：保持 LibWrt 上游默认配置（不固化个人 SSID/密码）。**上游默认开启且无密码（SSID LibWrt，encryption=none），首次开机后请立即在 LuCI 设置 WPA2/WPA3 密码或关闭不用的频段**。
           - 默认开启：LuCI、NSS 硬件加速、cpufreq \`schedutil\`。
-          - 默认关闭：SQM（内嵌 NSS fork \`nss-zk.qos\`，出厂参数 500000/4400，请按自家带宽确认后再开启）、nikki、easytier、ttyd。
+          - 默认关闭：SQM（内嵌 fork 优化版 \`nss-zk.qos\`，不预置接口/脚本/速率，启用时选接口 \`wan\`、脚本 \`nss-zk.qos\` 并按自家带宽填写）、nikki-rs（clash-rs 实验内核，无 LuCI 以外的改动）、easytier（仅命令行，模板 \`/etc/easytier/router.toml.example\` / \`phone.toml.example\`，无 LuCI）、ttyd。
 
           ### 校验
           下载固件与 \`SHA256SUMS\` 放在同一目录后执行：\`sha256sum -c --ignore-missing SHA256SUMS\`
@@ -346,15 +345,15 @@ jobs:
 
       - name: Upload Config Artifact (TEST)
         if: ${{ inputs.WRT_TEST }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: config-${{env.WRT_CONFIG}}-${{github.run_number}}
+          name: config-${{env.WRT_CONFIG}}-${{github.run_number}}-${{github.run_attempt}}
           path: ./wrt/upload/
           retention-days: 7
 
       - name: Release Firmware
         if: ${{ !inputs.WRT_TEST }}
-        uses: softprops/action-gh-release@master
+        uses: softprops/action-gh-release@68548d16fef1848a358cdd0ebde4a2d4e623b261
         with:
           tag_name: ${{env.WRT_TAG}}
           name: Redmi AX6 v${{ env.WRT_VER }}
@@ -370,6 +369,9 @@ jobs:
     needs: core
     if: ${{ !inputs.WRT_TEST && needs.core.result == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     concurrency:
       group: wrt-cache-rollover-${{github.ref}}-${{needs.core.outputs.cache_prefix}}
       cancel-in-progress: false

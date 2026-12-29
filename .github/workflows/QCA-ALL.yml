@@ -42,8 +42,6 @@ jobs:
       WRT_CONFIG: ${{ matrix.CONFIG }}
       WRT_THEME: argon
       WRT_NAME: LibWrt
-      WRT_SSID: LibWrt
-      WRT_WORD: 12345678
       WRT_IP: 192.168.2.1
       WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
       WRT_BRANCH: ${{ matrix.BRANCH }}

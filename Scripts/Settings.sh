@@ -6,9 +6,6 @@ set -euo pipefail
 
 # 在 wrt 源码目录执行，且位于 Config/*.txt 追加到 .config 之后、make defconfig 之前。
 WRT_IP="${WRT_IP:-192.168.2.1}"
-WRT_NAME="${WRT_NAME:-LibWrt}"
-WRT_SSID="${WRT_SSID:-LibWrt}"
-WRT_WORD="${WRT_WORD:-12345678}"
 WRT_THEME="${WRT_THEME:-argon}"
 WRT_PACKAGE="${WRT_PACKAGE:-}"
 WRT_CONFIG="${WRT_CONFIG:-}"
@@ -24,45 +21,19 @@ if [ -d ./feeds/luci/modules/luci-mod-system ]; then
 	find ./feeds/luci/modules/luci-mod-system -type f -name 'flash.js' -exec sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" {} +
 fi
 
-# 3. 默认 WiFi SSID / 密码：优先设备 set-wireless.sh，其次 mac80211.uc / mac80211.sh
-WIFI_DIRS=()
-for D in ./target/linux/mediatek/filogic/base-files/etc/uci-defaults \
-         ./target/linux/qualcommax/base-files/etc/uci-defaults; do
-	[ -d "$D" ] && WIFI_DIRS+=("$D")
-done
-WIFI_SH=""
-if [ "${#WIFI_DIRS[@]}" -gt 0 ]; then
-	WIFI_SH=$(find "${WIFI_DIRS[@]}" -type f -name '*set-wireless.sh' -print -quit 2>/dev/null || true)
-fi
+# 3. WiFi 保持上游固件默认（不覆写 SSID / 密码 / 加密 / 开关）
 
-if [ -n "$WIFI_SH" ] && [ -f "$WIFI_SH" ]; then
-	sed -i -e "s/BASE_SSID='.*'/BASE_SSID='$WRT_SSID'/g" -e "s/BASE_WORD='.*'/BASE_WORD='$WRT_WORD'/g" "$WIFI_SH"
-elif [ -f ./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc ]; then
-	sed -i \
-		-e "s/ssid='.*'/ssid='$WRT_SSID'/g" \
-		-e "s/key='.*'/key='$WRT_WORD'/g" \
-		-e "s/country='.*'/country='CN'/g" \
-		-e "s/encryption='.*'/encryption='psk2+ccmp'/g" \
-		./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc
-elif [ -f ./package/network/config/wifi-scripts/files/lib/wifi/mac80211.sh ]; then
-	sed -i \
-		-e "s/ssid='.*'/ssid='$WRT_SSID'/g" \
-		-e "s/key='.*'/key='$WRT_WORD'/g" \
-		./package/network/config/wifi-scripts/files/lib/wifi/mac80211.sh
-fi
-
-# 4. config_generate 默认 LAN IP 与主机名（与 90-ax6-base 首启 IP 保持一致）
+# 4. config_generate 默认 LAN IP（主机名保持 LibWrt 上游默认）
 CFG_FILE="./package/base-files/files/bin/config_generate"
 if [ -f "$CFG_FILE" ]; then
-	sed -i -e "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" -e "s/hostname='.*'/hostname='$WRT_NAME'/g" "$CFG_FILE"
+	sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" "$CFG_FILE"
 fi
 
 # 5. 基础 LuCI 与主题配置
 {
 	echo "CONFIG_PACKAGE_luci=y"
 	echo "CONFIG_LUCI_LANG_zh_Hans=y"
-		echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y"
-	echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y"
+	echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y"
 } >> ./.config
 
 # 可选：调用方传入包名参数时统一设为 =n（兼容传纯包名或完整 CONFIG_PACKAGE_xxx）
@@ -75,9 +46,9 @@ if [ "$#" -gt 0 ]; then
 	done
 fi
 
-# 手动附加包：WRT-CORE.yml 通过 job 级 env 传入 WRT_PACKAGE（如 "CONFIG_PACKAGE_xxx=y" 多行文本），在此追加到 .config
+# 手动附加包：WRT-CORE.yml 通过 job 级 env 传入 WRT_PACKAGE，多行用字面 \n 分隔（在 Settings.sh 中转为真换行）
 if [ -n "$WRT_PACKAGE" ]; then
-	printf '%s\n' "$WRT_PACKAGE" >> ./.config
+	printf '%s\n' "$WRT_PACKAGE" | sed 's/\\n/\n/g' >> ./.config
 fi
 
 # 兼容个别源码树存在的 uci-defaults/01-packages.sh（不存在直接跳过，不中断构建）

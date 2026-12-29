@@ -1,0 +1,26 @@
+# EasyTier 手机/其他设备端配置模板（Android、电脑等）
+# Android 客户端若不能直接导入 TOML：按下面字段手动填写
+#   网络名 = 路由器端的 network_name
+#   网络密钥 = 路由器端的 network_secret
+#   虚拟 IPv4 = 10.144.144.2/24（同网络内每台设备必须唯一）
+#   对等节点 = 与路由器端相同的公共/自建节点
+# 不需要在本端配置子网代理；路由器端会自动同步 192.168.2.0/24 的路由。
+# 注意：本文件是公开模板，真实 network_name / network_secret 不要提交到仓库。
+
+instance_name = "phone"
+hostname = "phone"
+dhcp = false
+ipv4 = "10.144.144.2/24"
+
+[network_identity]
+network_name = "REPLACE_ME_NETWORK_NAME"
+network_secret = "REPLACE_ME_NETWORK_SECRET"
+
+[[peer]]
+uri = "tcp://REPLACE_ME_PUBLIC_NODE:11010"
+
+[flags]
+default_protocol = "udp"
+enable_encryption = true
+no_tun = false
+disable_p2p = false
