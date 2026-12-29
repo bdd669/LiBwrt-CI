@@ -102,6 +102,11 @@
 
 ---
 
+### 14. EasyTier 默认 info 日志会把完整配置（含 network_secret）打到 syslog
+- 现象：`easytier-core` 启动时默认 info 级别打印完整 TOML，包含 `network_secret` 明文，出现在 `logread`/syslog。
+- 修复：`Config/easytier/files/etc/init.d/easytier` 的 procd command 增加 `--console-log-level warn`，避免启动配置明文入日志。
+- 注意：刷入旧版/未修固件后若已启动过 EasyTier，`logread` 里可能已有一条含密钥的日志，导出日志/发论坛前先清理或避免贴出；必要时更换 network_secret。
+
 ## 二、实测结论（AX6 现网）
 
 - **MTU**：WAN 为 1492 时 IPv4/IPv6 大包均可通；临时改成 1500 时 1500 字节包 100% 静默丢包（无 ICMP 报错），1492 包正常。结论：PPPoE/光猫链路必须保留 1492，不能依赖默认 1500。测试后已恢复 1492。
