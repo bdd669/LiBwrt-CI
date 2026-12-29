@@ -24,6 +24,7 @@ grep -q 'concord --version' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'supervise.sh' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'cleanup_hijack_rules' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'failopen_cleanup' "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q 'circuit breaker tripped, proxy stopped (direct mode)' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'listen-routing-mark' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'api_secret' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q "option api_secret ''" "$ROOT/Config/patches/nikki-rs-concord.patch"
@@ -50,6 +51,8 @@ if [ -n "${NIKKI_RS_SRC:-}" ] && [ -d "${NIKKI_RS_SRC:-}" ]; then
   sh -n "$TMP/nikki-rs/files/nikki-rs.init"
   sh -n "$TMP/nikki-rs/files/scripts/include.sh"
   sh -n "$TMP/nikki-rs/files/scripts/supervise.sh"
+  ! grep -q 'procd_set_param respawn' "$TMP/nikki-rs/files/nikki-rs.init"
+  grep -q 'trap stop_supervisor TERM INT' "$TMP/nikki-rs/files/scripts/supervise.sh"
   rm -rf "$TMP"
   echo '  OK'
 else
