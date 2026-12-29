@@ -4,7 +4,7 @@
 
 避坑与历次 bug 记录见 [Docs/AX6-避坑记录.md](Docs/AX6-避坑记录.md)。
 
-> 当前 `exp/nikki-rs` 实验分支：代理插件由 Nikki(mihomo) 换为 **Nikki RS（clash-rs Rust 内核）**，用于实测内存/体积与订阅兼容性；稳定主线仍为 Nikki。
+> 当前 `exp/nikki-concord` 实验分支：保留 Nikki RS 外壳（UCI/LuCI/nftables/TPROXY），核心由 clash-rs 换为 **Concord 0.1.1.3（aarch64 musl）**，默认关闭、无订阅/密钥；与 `exp/nikki-rs`（Nikki RS/clash-rs）和稳定主线分开。设计/测试/风险见 [Docs/Nikki-Concord实验.md](Docs/Nikki-Concord实验.md)。
 
 ## 固件特性与默认配置
 
@@ -14,7 +14,7 @@
 - **默认开启**：LuCI、NSS 硬件加速、cpufreq `schedutil` 调频（pbuf 收包队列已调优）。
 - **默认关闭 / 未启用**：
   - **SQM**：内嵌 AX6 fork 优化版 `nss-zk.qos`（去除 tc 不支持的 ECN 报错噪音），默认关闭且不预置接口/脚本/速率；启用时在 LuCI 选接口 `wan`、脚本 `nss-zk.qos`，并填写自家上下行带宽。
-  - **nikki-rs**：已编入实验固件（clash-rs Rust 内核替代 mihomo），默认不启用，按需配置后开启。
+  - **nikki-rs + concord**：Nikki RS 外壳 + Concord 实验内核，默认不启用，按需配置后开启（仅 `exp/nikki-concord` 实验线）。
   - **easytier**：已编入极简命令行包（无 LuCI），默认不启用；参考 `/etc/easytier/router.toml.example`（路由器）和 `phone.toml.example`（手机等）生成 `/etc/easytier/config.toml`，再执行 `/etc/init.d/easytier enable && /etc/init.d/easytier start`。
   - **ttyd**（网页终端）：默认不自启以省内存；可在 LuCI 中启用后直接使用网页终端（无需 SSH）。
 
@@ -47,7 +47,7 @@ gh workflow run QCA-ALL.yml --ref main -f TEST=true
     Cache-Clean.yml   # 手动清空全部 Actions 缓存（无定时，谨慎使用）
   scripts/            # 编译宿主工具链、Rust 预编译复用、i2c-tools 修正与构建报告脚本
 Config/               # IPQ807X-WIFI-YES.txt（仅选 redmi_ax6-stock）、GENERAL.txt（通用包配置）、nss-zk.qos、easytier/、patches/
-Scripts/              # Packages.sh（拉取 argon/nikki-rs 并复制本地 easytier 包）、Handles.sh（AX6 定制）、Settings.sh（默认 IP/WiFi/主题）
+Scripts/              # Packages.sh（拉取 argon/nikki-rs 并复制本地 easytier/concord 包）、Handles.sh（AX6 定制）、Settings.sh（默认 IP/WiFi/主题）
 README.md             # 本说明
 ```
 
@@ -92,9 +92,10 @@ gh workflow run Cache-Clean.yml --ref main
   - `90-ax6-base` 只保留两项：WAN/wan6 MTU `1492`、禁用冲突的 `set-irq-affinity`；
   - 不预置 LuCI HTTPS/redirect_https、`px5g`、sysctl 文件、SQM 队列接口/脚本、无线参数（均用 LibWrt 上游默认）。
   - `90-ax6-base` 走 OpenWrt uci-defaults 原生机制（执行后自删）；保留配置升级时它会重新执行并覆盖 MTU/irq 设置，**请使用 `sysupgrade -n` 干净刷机**。
-- **内嵌软件与版本（自动追最新稳定 Release，失败回退固定值）**：
-  - LibWrt 源码与 feeds 每次编译直接拉取目标分支最新提交；argon、Nikki RS、EasyTier 编译时查询 GitHub 最新稳定 Release，实际 commit/版本写入 Release Notes；API 失败回退固定值（argon v3.2.3、Nikki RS v1.0.9、EasyTier 2.7.2），设 `TRACK_LATEST=0` 可强制固定；
-  - argon/Nikki RS 用 `git ls-remote` 校验 tag commit；Nikki RS 的 `clash-rs` 使用带 SHA256 的 minimal 预编译内核（仍需 yq）；EasyTier 使用仓库内自维护极简包 `Config/easytier`（无 LuCI、无在线脚本，按 Release asset 的 SHA256 digest 校验）；
+- **内嵌软件与版本**：
+  - LibWrt 源码与 feeds 每次编译直接拉取目标分支最新提交；argon/EasyTier 编译时查询 GitHub 最新稳定 Release（实际版本写入 Release Notes，API 失败回退固定值）；当前 `exp/nikki-concord` 分支的 Nikki RS 外壳固定 `v1.0.9`（commit `5436f9c…`，配套 `Config/patches/nikki-rs-concord.patch`），稳定 `exp/nikki-rs` 分支保持自动追最新；
+  - 本分支代理核心使用本地 `Config/concord/Makefile` 的 Concord `0.1.1.3`（aarch64 musl tar.gz，SHA256 `b719544e…`，依赖 `libstdcpp`/`libgcc`/`ca-bundle`；不安装 `libconcord_tsnet.so`）；`clash-rs` 不再编入；
+  - EasyTier 使用仓库内自维护极简包 `Config/easytier`（无 LuCI、无在线脚本，按 Release asset 的 SHA256 digest 校验）；
   - SQM 内嵌 AX6 fork 优化版 `nss-zk.qos`（去除 tc 不支持的 ECN 传参报错噪音），编译期替换 feed 包源（无重复副本）并保留 hotplug 修复补丁；出厂不预置 SQM 接口/脚本/速率。
 
 ## 干净刷机与 EasyTier 配置说明

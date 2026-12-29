@@ -1,0 +1,39 @@
+# Concord 最小脱敏测试配置（仅用于脚本校验，不含真实节点/密钥）
+# 覆盖：rcode://success、smart group、fake-ip DNS、direct 出站、external-controller
+mixed-port: 17890
+allow-lan: false
+mode: rule
+log-level: error
+external-controller: 127.0.0.1:19099
+dns:
+  enable: true
+  listen: 127.0.0.1:11053
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - 223.5.5.5
+  nameserver-policy:
+    'rule-set:cn': https://223.5.5.5/dns-query
+    'rule-set:route-reject,adblock,category-ads-all': rcode://success
+rule-providers:
+  cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://example.com/cn.mrs
+    path: ./cn.mrs
+  adblock:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://example.com/adblock.mrs
+    path: ./adblock.mrs
+proxies:
+  - name: EXAMPLE
+    type: direct
+proxy-groups:
+  - name: Auto
+    type: smart
+    proxies: [EXAMPLE]
+rules:
+  - MATCH,Auto
