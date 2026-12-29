@@ -58,7 +58,7 @@
 - LAN `192.168.2.1` 只通过 `Settings.sh` 修改 `config_generate` 默认值，避开光猫 `192.168.1.1`。
 
 ### 10. 精简默认组件/内核选项时的坑
-- 已裁剪：USB/外接存储相关 kmod、automount、e2fsprogs、f2fs-tools、losetup；`dropbear`（本固件用 ttyd 替代 SSH）；`uboot-envtools`；`luci-app-argon-config` 空包；`6rd` 与未使用的 NSS 协议 offload 模块；`luci` 元包改 `luci-light`（去掉 package-manager UI）；内核 `KALLSYMS/DEBUG_INFO/DEBUG_INFO_BTF` 关闭；mihomo/yq 注入 Go `-s -w`。
+- 已裁剪：USB/外接存储相关 kmod、automount、e2fsprogs、f2fs-tools、losetup；`dropbear`（本固件用 ttyd 替代 SSH）；`luci-app-argon-config` 空包；`6rd` 与未使用的 NSS 协议 offload 模块；`luci` 元包改 `luci-light`（去掉 package-manager UI）；内核 `KALLSYMS/DEBUG_INFO/DEBUG_INFO_BTF` 关闭；mihomo/yq 注入 Go `-s -w`。
 - **不能乱删的依赖**（实测依赖关系）：
   - `ethtool` 被 `kmod-qca-nss-ecm` 依赖；
   - `libbpf1`/`libelf1` 被 `ip-full` 依赖；
@@ -72,6 +72,11 @@
   - `default-settings` 的 `DEPENDS:=+luci` 也会把 luci 元包拉回；`Handles.sh` 已将其改为 `+luci-light`（保留 default-settings-chn 与中文翻译）；
   - `Scripts/Settings.sh` 也会在 GENERAL 之后追加 `CONFIG_PACKAGE_luci=y`，已改为 `luci-light=y` + `luci=n`；
   - `dropbear=n` 在 defconfig 后可能变成 `CONFIG_PACKAGE_dropbear=m`（`=m` 表示编译但不装入镜像，不是 `=y`；对比旧版固件为 `=y` 才真正装入）。
+
+### 12. uboot-envtools 不能删（S99bootcount 需要 fw_setenv）
+- 首次刷入 Nikki RS 实验固件日志出现：`/etc/rc.d/S99bootcount: /etc/rc.common: line 28: fw_setenv: not found`（两次）。
+- 原因：LibWrt 的 `target/linux/qualcommax/ipq807x/base-files/etc/init.d/bootcount` 对 `redmi,ax6-stock` 执行 `fw_setenv flag_ota_reboot 0` 和 `fw_setenv flag_boot_success 1`；删掉 `uboot-envtools` 后脚本仍在但命令缺失。
+- 修复：`Config/GENERAL.txt` 重新保留 `CONFIG_PACKAGE_uboot-envtools=y`（约 33KB），不要为省体积删它。
 
 ### 11. 无线与 HTTPS 行为变化
 - 按用户要求无线保持 LibWrt 上游默认：**radio 开启、SSID `LibWrt`、无密码**。公开固件首次开机请务必设置 WPA2/WPA3 密码。
