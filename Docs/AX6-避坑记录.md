@@ -78,6 +78,23 @@
 - 原因：LibWrt 的 `target/linux/qualcommax/ipq807x/base-files/etc/init.d/bootcount` 对 `redmi,ax6-stock` 执行 `fw_setenv flag_ota_reboot 0` 和 `fw_setenv flag_boot_success 1`；删掉 `uboot-envtools` 后脚本仍在但命令缺失。
 - 修复：`Config/GENERAL.txt` 重新保留 `CONFIG_PACKAGE_uboot-envtools=y`（约 33KB），不要为省体积删它。
 
+### 13. Nikki RS / clash-rs 不支持 rcode:// DNS 策略
+- 现象：启用 Nikki RS 并选择 Kitty 订阅后，`core.log` 报：
+  `dns.nameserver-policy['rule-set:route-reject,adblock,category-ads-all']: DNS nameserver [0] unsupported scheme: rcode`
+  导致 `clash-rs` 启动失败、服务退出。
+- 原因：订阅 YAML 的 `dns.nameserver-policy` 使用 mihomo 专属 `rcode://success`，clash-rs 不支持该 scheme。
+- 临时修复（实测生效）：
+  - `/etc/nikki-rs/mixin.yaml` 覆盖该 key：
+    ```yaml
+    dns:
+      nameserver-policy:
+        "rule-set:route-reject,adblock,category-ads-all":
+          - 223.5.5.5
+    ```
+  - UCI 设置 `nikki-rs.mixin.mixin_file_content=1`、`nikki-rs.config.profile=subscription:<订阅section名>`、`enabled=1`、`boot_start=1`；
+  - 重启后 `clash-rs` 正常运行，DNS 返回 fake-IP（198.18.0.3）、google/cloudflare HTTP 200、7890 代理 HTTP 200。
+- 注意：订阅每次启动会重新下载并带回归属 rcode 的策略；mixin 覆盖会保留，但若删除 mixin 或更新订阅后未覆盖会复现。等 clash-rs 支持 rcode 或改用无 rcode 的订阅后可去掉此覆盖。
+
 ### 11. 无线与 HTTPS 行为变化
 - 按用户要求无线保持 LibWrt 上游默认：**radio 开启、SSID `LibWrt`、无密码**。公开固件首次开机请务必设置 WPA2/WPA3 密码。
 - 已移除自签 HTTPS、`redirect_https` 和 `px5g-openssl`，保持上游 HTTP 默认。
