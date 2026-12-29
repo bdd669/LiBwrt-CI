@@ -12,7 +12,7 @@ index fdae483..93a2795 100644
  				core = trim(process.read('all'));
  				process.close();
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..1405160 100644
+index 125b49a..ca20bcf 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -14,7 +14,7 @@ define Package/nikki-rs
@@ -24,12 +24,11 @@ index 125b49a..1405160 100644
  endef
  
  define Package/nikki-rs/conffiles
-@@ -55,6 +55,8 @@ define Package/nikki-rs/install
+@@ -55,6 +55,7 @@ define Package/nikki-rs/install
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/include.sh $(1)/etc/nikki-rs/scripts/include.sh
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/firewall_include.sh $(1)/etc/nikki-rs/scripts/firewall_include.sh
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/debug.sh $(1)/etc/nikki-rs/scripts/debug.sh
 +	$(INSTALL_BIN) $(CURDIR)/files/scripts/supervise.sh $(1)/etc/nikki-rs/scripts/supervise.sh
-+	$(INSTALL_BIN) $(CURDIR)/files/scripts/failopen.sh $(1)/etc/nikki-rs/scripts/failopen.sh
  
  	$(INSTALL_DATA) $(CURDIR)/files/dns/black_filter $(1)/etc/nikki-rs/dns/black_filter
  	$(INSTALL_DATA) $(CURDIR)/files/dns/fake_ip_filter $(1)/etc/nikki-rs/dns/fake_ip_filter
@@ -201,27 +200,19 @@ index 86a53c7..af0f105 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-diff --git a/nikki-rs/files/scripts/failopen.sh b/nikki-rs/files/scripts/failopen.sh
-new file mode 100755
-index 0000000..68c5750
---- /dev/null
-+++ b/nikki-rs/files/scripts/failopen.sh
-@@ -0,0 +1,5 @@
-+#!/bin/sh
-+# 启动失败/连续崩溃时删除 nikki-rs 劫持规则，恢复直连
-+. /etc/nikki-rs/scripts/include.sh
-+failopen_cleanup
-+log "Proxy" "failopen: nft/routing rules removed"
 diff --git a/nikki-rs/files/scripts/include.sh b/nikki-rs/files/scripts/include.sh
-index 2675380..da3ca1f 100644
+index 2675380..a1c8e57 100644
 --- a/nikki-rs/files/scripts/include.sh
 +++ b/nikki-rs/files/scripts/include.sh
-@@ -98,3 +98,40 @@ prepare_files() {
+@@ -98,3 +98,43 @@ prepare_files() {
  log() {
  	echo "[$(date "+%Y-%m-%d %H:%M:%S")] [$1] $2" >> "$APP_LOG_PATH"
  }
 +
-+# 删除代理劫持规则/路由，恢复直连；启动失败与崩溃熔断共用
++# 删除本服务自建的劫持规则/路由，恢复直连；启动失败与崩溃熔断共用。
++# 仅删除 table inet nikki-rs（含 lan/router DNS 劫持链与 TPROXY/redirect 链）、
++# fw4 中 comment="nikki-rs" 的 TUN 放行规则、本服务创建的 table 82/83 与 dummy 设备；
++# 不触碰 inet fw4 其他规则、EasyTier 的 easytier0/路由/规则。
 +cleanup_hijack_rules() {
 +	local tproxy_route_table tun_route_table dummy_device
 +	tproxy_route_table=$(uci -q get nikki-rs.routing.tproxy_route_table 2>/dev/null); [ -n "$tproxy_route_table" ] || tproxy_route_table="82"
@@ -259,36 +250,28 @@ index 2675380..da3ca1f 100644
 +}
 diff --git a/nikki-rs/files/scripts/supervise.sh b/nikki-rs/files/scripts/supervise.sh
 new file mode 100755
-index 0000000..1a0fbfb
+index 0000000..551c010
 --- /dev/null
 +++ b/nikki-rs/files/scripts/supervise.sh
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,36 @@
 +#!/bin/sh
-+# 监控 Concord 核心：60 秒内连续 3 次异常退出时删除劫持规则恢复直连并停止重试。
++# 最小核心守护：记录退出时间；60 秒内连续 3 次异常退出则删除本服务劫持规则并停止重试。
 +. /etc/nikki-rs/scripts/include.sh
 +
 +PROG="${PROG:-/usr/bin/concord}"
 +CRASH_FILE="$TEMP_DIR/core-crashes"
-+FAILOPEN_FLAG="$TEMP_DIR/failopen.flag"
 +
 +mkdir -p "$TEMP_DIR" 2>/dev/null
 +: > "$CRASH_FILE"
-+rm -f "$FAILOPEN_FLAG"
 +
 +child=""
 +stop_supervisor() {
-+	if [ -n "$child" ]; then
-+		kill "$child" 2>/dev/null
-+		wait "$child" 2>/dev/null
-+	fi
++	[ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null
 +	exit 0
 +}
 +trap stop_supervisor TERM INT
 +
 +while :; do
-+	if [ -f "$FAILOPEN_FLAG" ]; then
-+		while :; do sleep 3600; done
-+	fi
 +	"$PROG" run -d "$RUN_DIR" -c "$RUN_PROFILE_PATH" >> "$CORE_LOG_PATH" 2>&1 &
 +	child=$!
 +	wait "$child"
@@ -302,8 +285,7 @@ index 0000000..1a0fbfb
 +	log "Core" "core exited rc=$rc crashes_in_60s=${count:-0}"
 +	if [ "${count:-0}" -ge 3 ]; then
 +		log "Core" "core crash-loop detected, fail-open to direct"
-+		/etc/nikki-rs/scripts/failopen.sh
-+		touch "$FAILOPEN_FLAG"
++		failopen_cleanup
 +		while :; do sleep 3600; done
 +	fi
 +	sleep 1

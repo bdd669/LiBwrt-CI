@@ -17,6 +17,7 @@ test -f "$ROOT/Config/concord/Makefile"
 grep -q 'PKG_NAME:=concord' "$ROOT/Config/concord/Makefile"
 grep -q 'b719544edbfd738bdb9582b32f2dc68800036606dc4ff15b57f9fc19280966a7' "$ROOT/Config/concord/Makefile"
 grep -q 'CONFIG_PACKAGE_concord=y' "$ROOT/Config/GENERAL.txt"
+grep -q 'CONFIG_PACKAGE_uboot-envtools=y' "$ROOT/Config/GENERAL.txt"
 ! grep -q '^CONFIG_PACKAGE_clash-rs=y' "$ROOT/Config/GENERAL.txt"
 grep -q 'PROG="/usr/bin/concord"' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'concord --version' "$ROOT/Config/patches/nikki-rs-concord.patch"
@@ -38,6 +39,17 @@ if [ -n "${NIKKI_RS_SRC:-}" ] && [ -d "${NIKKI_RS_SRC:-}" ]; then
   trap 'rm -rf "$TMP"' EXIT
   cp -a "$NIKKI_RS_SRC/." "$TMP/"
   patch -d "$TMP" -p1 --forward --dry-run < "$ROOT/Config/patches/nikki-rs-concord.patch"
+  rm -rf "$TMP"
+  TMP="$(mktemp -d)"
+  cp -a "$NIKKI_RS_SRC/." "$TMP/"
+  patch -d "$TMP" -p1 --forward < "$ROOT/Config/patches/nikki-rs-concord.patch" >/dev/null
+  grep -q "^[[:space:]]*option enabled '0'" "$TMP/nikki-rs/files/nikki-rs.conf"
+  grep -q "^[[:space:]]*option boot_start '0'" "$TMP/nikki-rs/files/nikki-rs.conf"
+  grep -q "^[[:space:]]*option api_secret ''" "$TMP/nikki-rs/files/nikki-rs.conf"
+  grep -q "^[[:space:]]*option api_listen '127.0.0.1:9999'" "$TMP/nikki-rs/files/nikki-rs.conf"
+  sh -n "$TMP/nikki-rs/files/nikki-rs.init"
+  sh -n "$TMP/nikki-rs/files/scripts/include.sh"
+  sh -n "$TMP/nikki-rs/files/scripts/supervise.sh"
   rm -rf "$TMP"
   echo '  OK'
 else
