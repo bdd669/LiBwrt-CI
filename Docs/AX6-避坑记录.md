@@ -69,6 +69,8 @@
 - 关 `KALLSYMS` 后内核 oops 无符号栈，调试困难；需要排查内核崩溃时临时改回 `=y`。
 - **目标 DEFAULT_PACKAGES 陷阱**：LibWrt 的 `target/linux/qualcommax/Makefile` 把 `autocore/automount/cpufreq/e2fsprogs/f2fs-tools/losetup/luci/uboot-envtools/wpad-openssl/大量 NSS 模块` 等加进默认包。
   - USB 等 `=n` 能成功移除；但 `luci` 若只写 `luci-light=y` 而不显式写 `CONFIG_PACKAGE_luci=n`，会被目标默认包拉回，并顺带带进 `luci-app-package-manager`；
+  - `default-settings` 的 `DEPENDS:=+luci` 也会把 luci 元包拉回；`Handles.sh` 已将其改为 `+luci-light`（保留 default-settings-chn 与中文翻译）；
+  - `Scripts/Settings.sh` 也会在 GENERAL 之后追加 `CONFIG_PACKAGE_luci=y`，已改为 `luci-light=y` + `luci=n`；
   - `dropbear=n` 在 defconfig 后可能变成 `CONFIG_PACKAGE_dropbear=m`（`=m` 表示编译但不装入镜像，不是 `=y`；对比旧版固件为 `=y` 才真正装入）。
 
 ### 11. 无线与 HTTPS 行为变化

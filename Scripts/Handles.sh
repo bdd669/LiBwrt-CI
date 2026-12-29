@@ -66,7 +66,17 @@ fi
 grep -q "option enable '0'" "$TTYD_CFG" || { echo "ERROR: ttyd 默认关闭写入失败" >&2; exit 1; }
 echo "已设置 ttyd 默认关闭: $TTYD_CFG"
 
-# 6. 极简首启脚本：只保留 MTU 1492 与禁用 set-irq-affinity 两项，其余用上游默认
+# 6. default-settings 的 DEPENDS:=+luci 会拉回 luci 元包（进而带入 package-manager）
+#    改为依赖 luci-light，保留中文默认设置但避免整套 luci 元包装入镜像
+DEFAULT_SETTINGS_MK="$WRT_DIR/package/emortal/default-settings/Makefile"
+[ -f "$DEFAULT_SETTINGS_MK" ] || { echo "ERROR: 未找到 $DEFAULT_SETTINGS_MK" >&2; exit 1; }
+if grep -q '^  DEPENDS:=+luci$' "$DEFAULT_SETTINGS_MK"; then
+	sed -i 's/^  DEPENDS:=+luci$/  DEPENDS:=+luci-light/' "$DEFAULT_SETTINGS_MK"
+fi
+grep -q '^  DEPENDS:=+luci-light$' "$DEFAULT_SETTINGS_MK" || { echo "ERROR: default-settings 依赖改写失败" >&2; exit 1; }
+echo "已将 default-settings 依赖从 luci 改为 luci-light"
+
+# 7. 极简首启脚本：只保留 MTU 1492 与禁用 set-irq-affinity 两项，其余用上游默认
 UD_DIR="$WRT_DIR/package/base-files/files/etc/uci-defaults"
 mkdir -p "$UD_DIR"
 cat > "$UD_DIR/90-ax6-base" <<'UDEOF'
