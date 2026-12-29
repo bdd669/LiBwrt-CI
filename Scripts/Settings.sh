@@ -31,7 +31,8 @@ fi
 
 # 5. 基础 LuCI 与主题配置
 {
-	echo "CONFIG_PACKAGE_luci=y"
+	echo "CONFIG_PACKAGE_luci-light=y"
+	echo "CONFIG_PACKAGE_luci=n"
 	echo "CONFIG_LUCI_LANG_zh_Hans=y"
 	echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y"
 } >> ./.config
