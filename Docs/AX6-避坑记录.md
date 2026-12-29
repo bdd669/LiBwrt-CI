@@ -111,3 +111,17 @@
 - [ ] SQM 启用选 `wan`+`nss-zk.qos`，填写 500000/4400 或实际带宽，检查无 `tc` 报错。
 - [ ] EasyTier 两份模板填好并启动，`easytier-cli node/peer/route` 正常，手机经 `router.toml` 的 `use_smoltcp=true` 访问内网。
 - [ ] 内存/`dmesg`/负载正常，NSS/ECM 无崩溃；如禁用 KALLSYMS 导致排障困难，临时恢复内核符号配置。
+
+
+---
+
+## 五、Nikki RS 实验构建记录
+
+- 分支：`exp/nikki-rs`
+- 最终完整编译 run：`52527018292`（成功）
+- Release：`v2026.12.29-r38`
+- 固件体积：sysupgrade 旧版（v2026.12.27）48,118,031 字节 → 新版 38,441,231 字节（约 -9.7MB / -20%）
+- `.config` 已确认：`luci-light=y`、`luci=m`、`luci-app-package-manager=m`、`dropbear=m`、`nikki-rs=y`、`clash-rs=y`、`luci-app-nikki-rs=y`、`yq=y`；旧 `nikki`/`mihomo-meta` 未选中
+- LuCI 插件清单：`luci-app-cpufreq`、`luci-app-firewall`、`luci-app-nikki-rs`、`luci-app-sqm`、`luci-app-ttyd`、`luci-theme-argon`、`luci-theme-bootstrap`
+- 刷机后待验证：你的 Clash/Clash YAML 订阅在 `clash-rs` 下节点协议与策略组兼容性、`clash-rs` 实际 RSS vs 旧 mihomo 约 74MB、Nikki RS 的 TPROXY/DNS 规则与 EasyTier 共存
+- 失败回退：用 `main` 的稳定 Nikki 固件重新刷回（`sysupgrade -n`）
