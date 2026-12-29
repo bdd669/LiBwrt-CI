@@ -70,7 +70,15 @@ bash Scripts/test-concord.sh
 - `bash -n Scripts/{Packages,Handles,Settings,test-concord}.sh`、`sh -n Config/easytier/...` 通过。
 - 补丁对上游 `OpenWrt-nikki-rs@v1.0.9` 三个源文件 `patch --dry-run` 通过。
 - Concord x86_64（Alpine musl 运行库）验证：rcode profile `-t` 通过、smart profile `-t` 通过、relay profile 明确失败、`-t -c` 与 `run -d -c` 参数行为符合补丁。
-- **未做**：未编译 OpenWrt 固件（`wrt` 树不在本机）、未在 AX6 上运行 aarch64 Concord；`nikki-rs` 的 nftables/TPROXY/DNS/API 与真实订阅需 TEST/正式固件实测。
+- **未做**：未编译 OpenWrt 固件（`wrt` 树不在本机）；`nikki-rs` 的 nftables/TPROXY 与正式固件路径需 TEST/正式固件实测。
+
+### AX6 aarch64 实机裸跑（v11/r38 上 /tmp 临时测试，未改 UCI/未刷机）
+
+- 二进制：官方 `concord-v0.1.1.3-aarch64-unknown-linux-musl`，sha256 `05bb3193f2be25218bdc68857bb457c1333444fcf826c213e30964d8f2698a12`；`--version`→`0.1.1`。
+- 运行库：路由器缺少 libstdc++/libgcc，需将 Alpine aarch64 的 `libstdc++.so.6`、`libgcc_s.so.1` 放到 `/tmp/lib` 并设 `LD_LIBRARY_PATH`（固件中由 `+libstdcpp +libgcc` 提供）。
+- 真实订阅校验：原始订阅（未 mixin）`-t -c` rc=0、0 警告，支持 `rcode://success`；现网 `run/config.yaml`（clash-rs 生成的 mixin 兼容配置）校验失败，类型 `dns/nameserver`，换 Concord 时应去掉 clash-rs 的 mixin 覆盖。
+- 裸跑结果（端口 17890/19090/11053，ruleset 拷入临时 home）：进程存活、日志 0 error；API `/version`→`{"meta":true,"version":"v0.1.1"}`；显式代理 curl google HTTP 200；DNS fake-ip 返回 `198.18.0.4`；**VmRSS 35,664 KB（≈34.8MB）**，5 秒空闲 CPU ticks=0；同机 clash-rs 当前无进程，RSS 无法对比。
+- 限制：`libconcord_tsnet.so` 未安装；TPROXY 防回环与 nftables 联调尚未测（编译刷机后验证）。
 
 ## 4. 下一步编译与 A/B 测试
 
