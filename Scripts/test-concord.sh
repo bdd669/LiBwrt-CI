@@ -20,6 +20,16 @@ grep -q 'CONFIG_PACKAGE_concord=y' "$ROOT/Config/GENERAL.txt"
 ! grep -q '^CONFIG_PACKAGE_clash-rs=y' "$ROOT/Config/GENERAL.txt"
 grep -q 'PROG="/usr/bin/concord"' "$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'concord --version' "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q 'supervise.sh' "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q 'cleanup_hijack_rules' "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q 'failopen_cleanup' "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q 'listen-routing-mark' "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q 'api_secret' "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q "option api_secret ''" "$ROOT/Config/patches/nikki-rs-concord.patch"
+grep -q "option api_listen '127.0.0.1:9999'" "$ROOT/Config/patches/nikki-rs-concord.patch"
+! grep -q 'zashboard' "$ROOT/Config/patches/nikki-rs-concord.patch"
+! grep -q 'update-cn-ip.sh' "$ROOT/Config/patches/nikki-rs-concord.patch"
+! grep -q 'store-selected' "$ROOT/Config/patches/nikki-rs-concord.patch"
 echo '  OK'
 
 echo '[3/4] 补丁应用 dry-run（若提供上游源码目录）'

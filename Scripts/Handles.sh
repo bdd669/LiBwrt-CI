@@ -34,8 +34,9 @@ if ! grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.i
 	patch -d "$NIKKI_RS_DIR" -p1 --forward < "$NIKKI_RS_CONCORD_PATCH"
 fi
 grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: Nikki RS init PROG 未切换为 concord" >&2; exit 1; }
-grep -q 'run -d' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: Nikki RS init 未切换 Concord run 参数" >&2; exit 1; }
+grep -q 'run -d "$RUN_DIR" -c "$RUN_PROFILE_PATH"' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: Concord supervisor 未使用正确 run 参数" >&2; exit 1; }
 grep -q '+concord' "$NIKKI_RS_DIR/nikki-rs/Makefile" || { echo "ERROR: nikki-rs 依赖未切换为 concord" >&2; exit 1; }
+grep -q 'cleanup_hijack_rules' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: hijack 失败清理逻辑缺失" >&2; exit 1; }
 grep -q 'concord --version' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs" || { echo "ERROR: LuCI 版本查询未切换为 concord" >&2; exit 1; }
 echo "已应用 Nikki RS Concord 适配补丁: $NIKKI_RS_DIR"
 
