@@ -313,7 +313,7 @@ jobs:
           cat > ./RELEASE_BODY.md <<EOF
           ## Redmi AX6 固件（LibWrt 25.12-nss，NSS 硬件加速版）
 
-          > 实验分支 \`$WRT_BRANCH\`：代理插件为 Nikki RS（clash-rs），非默认稳定版。
+          > 实验固件：代理插件为 Nikki RS（clash-rs），非默认稳定版。
 
           本 Release 仅包含 Redmi AX6（target：\`qualcommax/$WRT_SUBTARGET\`，机型 \`redmi_ax6-stock\`）的固件与配置备份。
           - 日期版本号：\`$WRT_TAG\`
@@ -335,7 +335,7 @@ jobs:
           - 登录密码：root 默认无密码，首次登录后请立即设置管理员密码。
           - WiFi：保持 LibWrt 上游默认配置（不固化个人 SSID/密码）。**上游默认开启且无密码（SSID LibWrt，encryption=none），首次开机后请立即在 LuCI 设置 WPA2/WPA3 密码或关闭不用的频段**。
           - 默认开启：LuCI、NSS 硬件加速、cpufreq \`schedutil\`。
-          - 默认关闭：SQM（内嵌 fork 优化版 \`nss-zk.qos\`，不预置接口/脚本/速率，启用时选接口 \`wan\`、脚本 \`nss-zk.qos\` 并按自家带宽填写）、nikki-rs（clash-rs 实验内核，无 LuCI 以外的改动）、easytier（仅命令行，模板 \`/etc/easytier/router.toml.example\` / \`phone.toml.example\`，无 LuCI）、ttyd。
+          - 默认关闭：SQM（内嵌 fork 优化版 \`nss-zk.qos\`，不预置接口/脚本/速率，启用时选接口 \`wan\`、脚本 \`nss-zk.qos\` 并按自家带宽填写）、nikki-rs（clash-rs 实验内核）、easytier（仅命令行，模板 \`/etc/easytier/router.toml.example\` / \`phone.toml.example\`，无 LuCI）、ttyd。
 
           ### 校验
           下载固件与 \`SHA256SUMS\` 放在同一目录后执行：\`sha256sum -c --ignore-missing SHA256SUMS\`

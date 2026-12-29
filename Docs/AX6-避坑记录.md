@@ -67,6 +67,9 @@
   - `kmod-net-selftests` 被 `kmod-dsa` 依赖；`kmod-nft-fullcone` 被 `firewall4` 依赖；
   - `block-mount` 提供 `/sbin/block`，涉及启动挂载，保留。
 - 关 `KALLSYMS` 后内核 oops 无符号栈，调试困难；需要排查内核崩溃时临时改回 `=y`。
+- **目标 DEFAULT_PACKAGES 陷阱**：LibWrt 的 `target/linux/qualcommax/Makefile` 把 `autocore/automount/cpufreq/e2fsprogs/f2fs-tools/losetup/luci/uboot-envtools/wpad-openssl/大量 NSS 模块` 等加进默认包。
+  - USB 等 `=n` 能成功移除；但 `luci` 若只写 `luci-light=y` 而不显式写 `CONFIG_PACKAGE_luci=n`，会被目标默认包拉回，并顺带带进 `luci-app-package-manager`；
+  - `dropbear=n` 在 defconfig 后可能变成 `CONFIG_PACKAGE_dropbear=m`（`=m` 表示编译但不装入镜像，不是 `=y`；对比旧版固件为 `=y` 才真正装入）。
 
 ### 11. 无线与 HTTPS 行为变化
 - 按用户要求无线保持 LibWrt 上游默认：**radio 开启、SSID `LibWrt`、无密码**。公开固件首次开机请务必设置 WPA2/WPA3 密码。
