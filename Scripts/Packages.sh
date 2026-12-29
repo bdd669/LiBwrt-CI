@@ -66,9 +66,9 @@ UPDATE_PACKAGE() {
 	fi
 }
 
-# 实验分支：只保留实际编入固件的第三方包（argon/nikki-rs + 仓库内自维护 easytier），其余不 clone。
-# 默认查询上游最新稳定 Release（TRACK_LATEST=0 可切回下方固定版本）；查询失败自动回退固定版本。
-# argon/nikki-rs 仍用 tag 克隆并用 git ls-remote 校验 tag commit；easytier 使用 Release asset 的 sha256 digest。
+# Concord 实验分支：只保留实际编入固件的第三方包（argon/nikki-rs 外壳 + 本地 Concord 包 + 自维护 easytier）。
+# argon/未固定在 tag 的包可追最新稳定 Release（TRACK_LATEST=0 可回退固定版本）；
+# Nikki RS 为匹配 Concord 适配补丁固定 v1.0.9；easytier 追最新 Release asset digest。
 
 latest_tag() {
 	local repo="$1" fallback="$2" tag=""
@@ -100,11 +100,14 @@ ARGON_TAG=$(latest_tag "jerrykuku/luci-theme-argon" "v3.2.3")
 ARGON_SHA=$(tag_commit_sha "jerrykuku/luci-theme-argon" "$ARGON_TAG")
 UPDATE_PACKAGE "argon" "jerrykuku/luci-theme-argon" "$ARGON_TAG" "" "$ARGON_SHA"
 
-# Nikki RS 实验分支：使用 CHKayanami/OpenWrt-nikki-rs（clash-rs Rust 内核）
-# 其 clash-rs/Makefile 下载带 SHA256 的 minimal 预编译内核，仍需 yq
-NIKKI_RS_TAG=$(latest_tag "CHKayanami/OpenWrt-nikki-rs" "v1.0.9")
-NIKKI_RS_SHA=$(tag_commit_sha "CHKayanami/OpenWrt-nikki-rs" "$NIKKI_RS_TAG")
+# Nikki RS 外壳：固定 v1.0.9（与 Config/patches/nikki-rs-concord.patch 配套）
+NIKKI_RS_TAG="v1.0.9"
+NIKKI_RS_SHA="5436f9cab26808f9703f1ba5f53a1905aefa4cf7"
 UPDATE_PACKAGE "nikki-rs" "CHKayanami/OpenWrt-nikki-rs" "$NIKKI_RS_TAG" "" "$NIKKI_RS_SHA"
+# 移除上游 clash-rs 包，改用本仓库实验 Concord 核心包（Config/concord）
+rm -rf ./package/OpenWrt-nikki-rs/clash-rs ./package/concord
+cp -rf "$REPO_ROOT/Config/concord" ./package/concord
+[ -f ./package/concord/Makefile ] || { echo "ERROR: 缺少 Config/concord/Makefile" >&2; exit 1; }
 
 # easytier 使用仓库内自维护极简包（去 LuCI）；默认跟随最新 Release 并更新版本与 asset SHA256
 ET_VER="2.7.2"
@@ -133,4 +136,4 @@ cp -rf "$REPO_ROOT/Config/easytier" ./package/easytier
 sed -i -e "s|^PKG_VERSION:=.*|PKG_VERSION:=$ET_VER|" -e "s|^PKG_HASH:=.*|PKG_HASH:=$ET_HASH|" ./package/easytier/Makefile
 grep -q "^PKG_VERSION:=$ET_VER$" ./package/easytier/Makefile || { echo "ERROR: EasyTier 版本写入失败" >&2; exit 1; }
 grep -q "^PKG_HASH:=$ET_HASH$" ./package/easytier/Makefile || { echo "ERROR: EasyTier SHA256 写入失败" >&2; exit 1; }
-echo "已选择上游版本: argon=$ARGON_TAG nikki-rs=$NIKKI_RS_TAG easytier=$ET_VER"
+echo "已选择上游版本: argon=$ARGON_TAG nikki-rs=$NIKKI_RS_TAG concord=0.1.1.3 easytier=$ET_VER"

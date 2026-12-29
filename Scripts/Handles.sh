@@ -8,10 +8,12 @@ set -euo pipefail
 WRT_DIR="${GITHUB_WORKSPACE}/wrt"
 SQM_FORK_SRC="${GITHUB_WORKSPACE}/Config/nss-zk.qos"
 SQM_PATCH_SRC="${GITHUB_WORKSPACE}/Config/patches/sqm-scripts-11-sqm.patch"
+NIKKI_RS_CONCORD_PATCH="${GITHUB_WORKSPACE}/Config/patches/nikki-rs-concord.patch"
 
 [ -d "$WRT_DIR" ] || { echo "ERROR: 未找到源码目录 $WRT_DIR" >&2; exit 1; }
 [ -f "$SQM_FORK_SRC" ] || { echo "ERROR: 未找到 $SQM_FORK_SRC" >&2; exit 1; }
 [ -f "$SQM_PATCH_SRC" ] || { echo "ERROR: 未找到 $SQM_PATCH_SRC" >&2; exit 1; }
+[ -f "$NIKKI_RS_CONCORD_PATCH" ] || { echo "ERROR: 未找到 $NIKKI_RS_CONCORD_PATCH" >&2; exit 1; }
 
 # 1. 启用内核 IKCONFIG（GENERAL.txt 写 CONFIG_KERNEL_* 会被 defconfig 丢弃，直接改内核 config 文件）
 for KCFG in "$WRT_DIR"/target/linux/generic/config-6.*; do
@@ -24,6 +26,18 @@ for KCFG in "$WRT_DIR"/target/linux/generic/config-6.*; do
 	grep -q '^CONFIG_IKCONFIG_PROC=y' "$KCFG" || echo 'CONFIG_IKCONFIG_PROC=y' >> "$KCFG"
 	echo "已启用 IKCONFIG: $KCFG"
 done
+
+# 1b. Nikki RS 外壳适配 Concord（替换核心依赖、init CLI、LuCI 版本查询）
+NIKKI_RS_DIR=$(find "$WRT_DIR/package" -maxdepth 2 -type d -name 'OpenWrt-nikki-rs' -print -quit 2>/dev/null || true)
+[ -n "$NIKKI_RS_DIR" ] && [ -d "$NIKKI_RS_DIR" ] || { echo "ERROR: 未找到 OpenWrt-nikki-rs 包目录" >&2; exit 1; }
+if ! grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init"; then
+	patch -d "$NIKKI_RS_DIR" -p1 --forward < "$NIKKI_RS_CONCORD_PATCH"
+fi
+grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: Nikki RS init PROG 未切换为 concord" >&2; exit 1; }
+grep -q 'run -d' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: Nikki RS init 未切换 Concord run 参数" >&2; exit 1; }
+grep -q '+concord' "$NIKKI_RS_DIR/nikki-rs/Makefile" || { echo "ERROR: nikki-rs 依赖未切换为 concord" >&2; exit 1; }
+grep -q 'concord --version' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs" || { echo "ERROR: LuCI 版本查询未切换为 concord" >&2; exit 1; }
+echo "已应用 Nikki RS Concord 适配补丁: $NIKKI_RS_DIR"
 
 # 2. 替换为 AX6 fork 优化版 nss-zk.qos（去除 tc 不支持的 ECN 传参报错噪音）
 FEED_SQM="$WRT_DIR/feeds/sqm_scripts_nss/sqm-scripts-nss/files/nss-zk.qos"
