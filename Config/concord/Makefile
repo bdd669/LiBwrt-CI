@@ -10,7 +10,12 @@ PKG_RELEASE:=1
 
 # 上游 Release tag: v0.1.1+3；资产名使用点分隔版本（0.1.1.3）
 # 注意：aarch64 资产 SHA256 已与 concord 官方 release digest 核对。
-ifeq ($(ARCH),x86_64)
+# 注意：OpenWrt 元数据扫描（dump）阶段 ARCH 为空；此时按 aarch64 取值，
+# 否则 $(error) 会让扫描认定本包不存在（TEST 不受影响，正式编译会缺包）。
+ifeq ($(ARCH),)
+  CONCORD_TRIPLE:=aarch64-unknown-linux-musl
+  CONCORD_SHA256:=b719544edbfd738bdb9582b32f2dc68800036606dc4ff15b57f9fc19280966a7
+else ifeq ($(ARCH),x86_64)
   CONCORD_TRIPLE:=x86_64-unknown-linux-musl
   CONCORD_SHA256:=1f85177be6808a7234d942f03fffb730a955ac2160d0ca9c3426abd50faae066
 else ifneq ($(filter aarch64%,$(ARCH)),)
