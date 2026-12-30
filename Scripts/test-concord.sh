@@ -276,6 +276,7 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	grep -q 'cleanup 1' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'log "App" "Stopped."' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q '=== start ' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'had_cron=0 need_cron=0' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'isLoopback' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js"
 	if grep -rnF '(?:' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode"; then
 		echo "ERROR: ucode 文件中存在 POSIX ERE 不支持的 (?: 非捕获分组" >&2

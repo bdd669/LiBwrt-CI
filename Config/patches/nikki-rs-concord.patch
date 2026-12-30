@@ -561,7 +561,7 @@ index fdae483..61736ed 100644
  			return result;
  		}
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..3547e85 100644
+index 125b49a..313fb3b 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -569,7 +569,7 @@ index 125b49a..3547e85 100644
  PKG_NAME:=nikki-rs
  PKG_VERSION:=1.0.9
 -PKG_RELEASE:=1
-+PKG_RELEASE:=5
++PKG_RELEASE:=6
  
  PKG_LICENSE:=GPL3.0+
  PKG_MAINTAINER:=Joseph Mory <morytyann@gmail.com>
@@ -945,7 +945,7 @@ index 9392b81..94a8a8c 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..695cfe5 100644
+index 86a53c7..6d45b00 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -1261,28 +1261,69 @@ index 86a53c7..695cfe5 100644
  
  	procd_append_param limits nproc="${rlimit_nproc_soft} ${rlimit_nproc_hard}"
  	procd_append_param limits as="${rlimit_address_space_soft:-unlimited} ${rlimit_address_space_hard:-unlimited}"
-@@ -378,11 +474,19 @@ start_service() {
+@@ -363,25 +459,45 @@ start_service() {
+ 	procd_append_param limits nofile="${rlimit_nofile_soft} ${rlimit_nofile_hard}"
+ 
+ 	procd_close_instance
+-	# cron
+-	mkdir -p "/etc/crontabs"
+-	touch "/etc/crontabs/root"
+-	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
+-	if [ "$scheduled_restart" = 1 ] && [ -n "$scheduled_restart_cron" ]; then
+-		log "App" "Set scheduled restart."
+-		echo "$scheduled_restart_cron /etc/init.d/nikki-rs restart #nikki-rs scheduled restart" >> "/etc/crontabs/root"
+-	fi
+-	if [ "$log_scheduled_clear" = 1 ] && [ -n "$log_scheduled_clear_cron" ]; then
+-		log "App" "Set log scheduled clear."
+-		echo "$log_scheduled_clear_cron /etc/init.d/nikki-rs clear_logs #nikki-rs log scheduled clear" >> "/etc/crontabs/root"
+-	fi
++	# cron（仅在有定时任务开启或存在旧 #nikki-rs 条目时才触碰 crontab 与 reload cron，避免无任务时常驻 crond）
  	local mixin_rule_provider rule_provider_scheduled_update rule_provider_scheduled_update_cron
  	config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
  	config_get_bool rule_provider_scheduled_update "mixin" "rule_provider_scheduled_update" 0
 -	config_get rule_provider_scheduled_update_cron "mixin" "rule_provider_scheduled_update_cron" "0 3 * * *"
+-	if [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; then
+-		log "App" "Set scheduled update for rule providers."
+-		echo "$rule_provider_scheduled_update_cron /etc/init.d/nikki-rs update_rule_provider #nikki-rs rule_provider scheduled update" >> "/etc/crontabs/root"
 +	config_get rule_provider_scheduled_update_cron "mixin" "rule_provider_scheduled_update_cron" "0 3 * * 0"
- 	if [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; then
- 		log "App" "Set scheduled update for rule providers."
- 		echo "$rule_provider_scheduled_update_cron /etc/init.d/nikki-rs update_rule_provider #nikki-rs rule_provider scheduled update" >> "/etc/crontabs/root"
- 	fi
 +	local cn_ip_scheduled_update cn_ip_scheduled_update_cron
 +	config_get_bool cn_ip_scheduled_update "proxy" "china_mainland_ip_scheduled_update" 0
 +	config_get cn_ip_scheduled_update_cron "proxy" "china_mainland_ip_scheduled_update_cron" "0 4 * * 0"
-+	if [ "$cn_ip_scheduled_update" = 1 ] && [ -n "$cn_ip_scheduled_update_cron" ]; then
-+		log "App" "Set scheduled update for China Mainland IP."
-+		echo "$cn_ip_scheduled_update_cron /etc/init.d/nikki-rs update_cn_ip #nikki-rs china_mainland_ip scheduled update" >> "/etc/crontabs/root"
++	local had_cron=0 need_cron=0
++	if [ -f "/etc/crontabs/root" ] && grep -q '#nikki-rs' "/etc/crontabs/root" 2>/dev/null; then
++		had_cron=1
 +	fi
-+	/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
++	if { [ "$scheduled_restart" = 1 ] && [ -n "$scheduled_restart_cron" ]; } || \
++	   { [ "$log_scheduled_clear" = 1 ] && [ -n "$log_scheduled_clear_cron" ]; } || \
++	   { [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; } || \
++	   { [ "$cn_ip_scheduled_update" = 1 ] && [ -n "$cn_ip_scheduled_update_cron" ]; }; then
++		need_cron=1
++	fi
++	if [ "$had_cron" = 1 ] || [ "$need_cron" = 1 ]; then
++		mkdir -p "/etc/crontabs"
++		touch "/etc/crontabs/root"
++		sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
++		if [ "$scheduled_restart" = 1 ] && [ -n "$scheduled_restart_cron" ]; then
++			log "App" "Set scheduled restart."
++			echo "$scheduled_restart_cron /etc/init.d/nikki-rs restart #nikki-rs scheduled restart" >> "/etc/crontabs/root"
++		fi
++		if [ "$log_scheduled_clear" = 1 ] && [ -n "$log_scheduled_clear_cron" ]; then
++			log "App" "Set log scheduled clear."
++			echo "$log_scheduled_clear_cron /etc/init.d/nikki-rs clear_logs #nikki-rs log scheduled clear" >> "/etc/crontabs/root"
++		fi
++		if [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; then
++			log "App" "Set scheduled update for rule providers."
++			echo "$rule_provider_scheduled_update_cron /etc/init.d/nikki-rs update_rule_provider #nikki-rs rule_provider scheduled update" >> "/etc/crontabs/root"
++		fi
++		if [ "$cn_ip_scheduled_update" = 1 ] && [ -n "$cn_ip_scheduled_update_cron" ]; then
++			log "App" "Set scheduled update for China Mainland IP."
++			echo "$cn_ip_scheduled_update_cron /etc/init.d/nikki-rs update_cn_ip #nikki-rs china_mainland_ip scheduled update" >> "/etc/crontabs/root"
++		fi
++		/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
+ 	fi
  	# set started flag
  	touch "$STARTED_FLAG_PATH"
- }
-@@ -500,6 +604,24 @@ service_started() {
+@@ -500,6 +616,24 @@ service_started() {
  				fi
  			fi
  		fi
@@ -1307,7 +1348,7 @@ index 86a53c7..695cfe5 100644
  		# ip route and rule
  		if [ "$tproxy_enable" = 1 ]; then
  			if [ "$ipv4_proxy" = 1 ]; then
-@@ -528,23 +650,33 @@ service_started() {
+@@ -528,23 +662,33 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -1344,7 +1385,7 @@ index 86a53c7..695cfe5 100644
  	start
  }
  
-@@ -553,53 +685,23 @@ service_triggers() {
+@@ -553,53 +697,23 @@ service_triggers() {
  }
  
  cleanup() {
@@ -1404,15 +1445,21 @@ index 86a53c7..695cfe5 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-@@ -610,6 +712,7 @@ cleanup() {
+@@ -608,8 +722,11 @@ cleanup() {
+ 	if rm "$BRIDGE_NF_CALL_IP6TABLES_FLAG_PATH" > /dev/null 2>&1; then
+ 		sysctl -q -w net.bridge.bridge-nf-call-ip6tables=1
  	fi
- 	# delete cron
- 	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
-+	/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
+-	# delete cron
+-	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
++	# delete cron（仅在确实存在 #nikki-rs 条目时才触碰 cron，避免拉起无关服务）
++	if [ -f "/etc/crontabs/root" ] && grep -q '#nikki-rs' "/etc/crontabs/root" 2>/dev/null; then
++		sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
++		/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
++	fi
  }
  
  clear_logs() {
-@@ -880,80 +983,22 @@ update_rule_provider() {
+@@ -880,80 +997,22 @@ update_rule_provider() {
  	uci_commit "nikki-rs"
  }
  
