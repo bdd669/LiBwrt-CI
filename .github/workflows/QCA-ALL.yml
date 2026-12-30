@@ -26,6 +26,11 @@ on:
         default: false
         required: false
         type: boolean
+      NO_PROXY:
+        description: '纯净底座版：不包含 nikki-rs / luci-app-nikki-rs / concord / zashboard 代理组件'
+        default: false
+        required: false
+        type: boolean
 
 # 发布 Release 需要 contents: write；清理/轮换 Actions 缓存需要 actions: write
 permissions:
@@ -60,3 +65,4 @@ jobs:
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
       WRT_TEST: ${{ inputs.TEST || false }}
       WRT_PACKAGES_ONLY: ${{ inputs.PACKAGES_ONLY || false }}
+      WRT_NO_PROXY: ${{ inputs.NO_PROXY || false }}

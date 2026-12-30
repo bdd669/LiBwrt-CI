@@ -43,6 +43,10 @@ on:
         required: false
         default: false
         type: boolean
+      WRT_NO_PROXY:
+        required: false
+        default: false
+        type: boolean
 
 # 发布 Release 需要 contents: write；cache-rollover 任务清理旧缓存需要 actions: write
 permissions:
@@ -61,6 +65,7 @@ env:
   WRT_PACKAGE: ${{inputs.WRT_PACKAGE}}
   WRT_TEST: ${{inputs.WRT_TEST}}
   WRT_PACKAGES_ONLY: ${{inputs.WRT_PACKAGES_ONLY}}
+  WRT_NO_PROXY: ${{inputs.WRT_NO_PROXY}}
 
 jobs:
   core:
@@ -373,10 +378,17 @@ jobs:
         if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY }}
         run: |
           cd ./wrt/
+          if [ "${WRT_NO_PROXY:-false}" = "true" ]; then
+            PROXY_DESC="纯净底座版：**不包含**任何代理插件（\`nikki-rs\` / \`concord\` / \`zashboard\`），可按需自行安装或留作稳定主路由底座。"
+            DEFAULT_OFF_DESC="EasyTier（含极简 LuCI，不预置 \`config.toml\`）、定时重启与定时清日志、SQM（\`sqm-scripts-nss\` + \`nss-zk.qos\`）、ttyd。"
+          else
+            PROXY_DESC="代理内核为 **Concord**（Nikki RS 外壳，TPROXY）。"
+            DEFAULT_OFF_DESC="Nikki RS（Concord / TPROXY）、Zashboard 面板（内置固定版）、大陆 IP 绕过与定时更新、EasyTier（含极简 LuCI，不预置 \`config.toml\`）、定时重启与定时清日志、SQM（\`sqm-scripts-nss\` + \`nss-zk.qos\`）、ttyd。"
+          fi
           cat > ./RELEASE_BODY.md <<EOF
           ## Redmi AX6 固件（LibWrt 25.12-nss，NSS 硬件加速）
 
-          仅构建 Redmi AX6（\`qualcommax/$WRT_SUBTARGET\`，\`redmi_ax6-stock\`），代理内核为 **Concord**（Nikki RS 外壳，TPROXY）。
+          仅构建 Redmi AX6（\`qualcommax/$WRT_SUBTARGET\`，\`redmi_ax6-stock\`），$PROXY_DESC
 
           ### 构建信息
           - 版本号：\`$WRT_TAG\`
@@ -395,7 +407,7 @@ jobs:
           ### 默认状态（极简干净，不预置个人配置）
           - **管理地址**：\`http://$WRT_IP\`（主机名 \`$WRT_NAME\`），root 默认无密码，Wi-Fi 沿用上游默认（首次开机请立即设密码与无线加密）。
           - **默认开启**：LuCI（argon 简体中文）、NSS 硬件加速、cpufreq（\`schedutil\`）。
-          - **默认关闭**：Nikki RS（Concord / TPROXY）、Zashboard 面板（内置固定版）、大陆 IP 绕过与定时更新、EasyTier（含极简 LuCI，不预置 \`config.toml\`）、定时重启与定时清日志、SQM（\`sqm-scripts-nss\` + \`nss-zk.qos\`）、ttyd。
+          - **默认关闭**：$DEFAULT_OFF_DESC
 
           ### 校验
           \`\`\`bash
