@@ -105,7 +105,14 @@ grep -q 'update-zashboard.sh' "$PATCH"
 grep -q 'easytier_ip' "$PATCH"
 grep -q '11010' "$PATCH"
 grep -q "option api_secret ''" "$PATCH"
-grep -q "option api_listen '127.0.0.1:9999'" "$PATCH"
+grep -q "option api_listen '0.0.0.0:9999'" "$PATCH"
+grep -q 'PKG_RELEASE:=10' "$PATCH"
+grep -q 'PKG_RELEASE:=6' "$PATCH"
+grep -q 'ensure_api_secret' "$PATCH"
+grep -q 'dd if=/dev/urandom' "$PATCH"
+grep -q "apk_installed_version('luci-app-nikki-rs')" "$PATCH"
+grep -q "readfile('/lib/apk/db/installed')" "$PATCH"
+grep -q '__nikkiRsAppVersion' "$PATCH"
 # 防回归：除 easytier 外，仓库与补丁不得删 S*ax6-maint / S*nikki-rs，也不得在 nikki-rs.init 自动 disable/enable 删改符号
 if grep -rnE 'S\*ax6-maint|S\*nikki-rs' --exclude='test-concord.sh' "$ROOT/Config" "$ROOT/Scripts"; then
 	echo "ERROR: 严禁在 postinst/脚本中删除 S*ax6-maint 或 S*nikki-rs（会破坏 procd reload trigger）" >&2
@@ -158,9 +165,9 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 		}
 	' "$CONF"
 	grep -q "^[[:space:]]*option test_profile '1'" "$CONF"
-	grep -q "^[[:space:]]*option ui_internal '1'" "$CONF"
+	grep -q "^[[:space:]]*option ui_internal '0'" "$CONF"
 	grep -q "^[[:space:]]*option api_secret ''" "$CONF"
-	grep -q "^[[:space:]]*option api_listen '127.0.0.1:9999'" "$CONF"
+	grep -q "^[[:space:]]*option api_listen '0.0.0.0:9999'" "$CONF"
 	grep -q "^[[:space:]]*option dns_respect_rules '0'" "$CONF"
 	grep -q "^[[:space:]]*option bypass_china_mainland_ip '0'" "$CONF"
 	grep -q "^[[:space:]]*option bypass_china_mainland_ip6 '0'" "$CONF"
@@ -270,6 +277,12 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	grep -q 'log "App" "Stopped."' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q '=== start ' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'isLoopback' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js"
+	grep -q 'ensure_api_secret' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'dd if=/dev/urandom' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	! grep -q 'scheduled_restart' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js"
+	grep -q 'o.readonly = !running || uiInternalDisabled;' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js"
+	grep -q '__nikkiRsAppVersion' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js"
+	grep -q "readfile('/lib/apk/db/installed')" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs"
 	if grep -rnF '(?:' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode"; then
 		echo "ERROR: ucode 文件中存在 POSIX ERE 不支持的 (?: 非捕获分组" >&2
 		exit 1

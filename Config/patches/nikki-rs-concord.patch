@@ -1,12 +1,12 @@
 diff --git a/luci-app-nikki-rs/Makefile b/luci-app-nikki-rs/Makefile
-index d72b9c7..7e994b2 100644
+index d72b9c7..c5226b0 100644
 --- a/luci-app-nikki-rs/Makefile
 +++ b/luci-app-nikki-rs/Makefile
 @@ -1,6 +1,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_VERSION:=1.0.9
-+PKG_RELEASE:=5
++PKG_RELEASE:=6
  
  LUCI_TITLE:=LuCI Support for nikki-rs
  LUCI_DEPENDS:=+luci-base +nikki-rs
@@ -72,7 +72,7 @@ index 588049d..4dca0b5 100644
  
          const protocol = 'http';
 diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js
-index c494142..c1f58b1 100644
+index c494142..f2cebb2 100644
 --- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js
 +++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js
 @@ -2,6 +2,7 @@
@@ -83,7 +83,17 @@ index c494142..c1f58b1 100644
  'require poll';
  'require tools.nikki-rs as nikki';
  
-@@ -35,7 +36,7 @@ return view.extend({
+@@ -28,14 +29,16 @@ return view.extend({
+     },
+     render: function (data) {
+         const subscriptions = uci.sections('nikki-rs', 'subscription');
+-        const appVersion = data[1].app ?? '';
++        let appVersion = data[1].app ?? '';
+         const coreVersion = data[1].core ?? '';
+         const running = data[2];
+         const profiles = data[3];
++        const uiInternalDisabled = uci.get('nikki-rs', 'mixin', 'ui_internal') === '1';
++        let openDashboardBtn = null;
  
          let m, s, o;
  
@@ -92,7 +102,33 @@ index c494142..c1f58b1 100644
  
          s = m.section(form.TableSection, 'status', _('Status'));
          s.anonymous = true;
-@@ -83,15 +84,36 @@ return view.extend({
+@@ -43,7 +46,10 @@ return view.extend({
+         o = s.option(form.Value, '_app_version', _('App Version'));
+         o.readonly = true;
+         o.load = function () {
+-            return appVersion;
++            if (appVersion) {
++                window.__nikkiRsAppVersion = appVersion;
++            }
++            return appVersion || window.__nikkiRsAppVersion || '';
+         };
+         o.write = function () { };
+ 
+@@ -59,8 +65,11 @@ return view.extend({
+             return renderStatus(running);
+         };
+         poll.add(function () {
+-            return L.resolveDefault(nikki.status()).then(function (running) {
+-                updateStatus(document.getElementById('core_status'), running);
++            return L.resolveDefault(nikki.status()).then(function (isRunning) {
++                updateStatus(document.getElementById('core_status'), isRunning);
++                if (openDashboardBtn) {
++                    openDashboardBtn.disabled = !isRunning || uiInternalDisabled;
++                }
+             });
+         });
+ 
+@@ -83,14 +92,46 @@ return view.extend({
              o.inputstyle = 'positive';
              o.inputtitle = _('Update Dashboard');
              o.onclick = function () {
@@ -105,13 +141,7 @@ index c494142..c1f58b1 100644
 +                    }
 +                });
              };
--        }
- 
--        o = s.option(form.Button, 'open_dashboard');
--        o.inputtitle = _('Open Dashboard');
--        o.onclick = function () {
--            return nikki.openDashboard();
--        };
++
 +            o = s.option(form.Button, 'rollback_dashboard');
 +            o.inputstyle = 'reset';
 +            o.inputtitle = _('Rollback Dashboard');
@@ -125,16 +155,42 @@ index c494142..c1f58b1 100644
 +                });
 +            };
 +
-+            o = s.option(form.Button, 'open_dashboard');
-+            o.inputtitle = _('Open Dashboard');
-+            o.onclick = function () {
-+                return nikki.openDashboard().catch(function (err) {
-+                    ui.addNotification(null, E('p', String(err || _('Failed to open dashboard.'))), 'warning');
-+                });
-+            };
-+        }
+         }
+ 
+         o = s.option(form.Button, 'open_dashboard');
+         o.inputtitle = _('Open Dashboard');
++        o.readonly = !running || uiInternalDisabled;
++        const renderOpenDashboardWidget = o.renderWidget;
++        o.renderWidget = function (section_id, option_index, cfgvalue) {
++            const node = renderOpenDashboardWidget.call(this, section_id, option_index, cfgvalue);
++            openDashboardBtn = node.querySelector('button');
++            if (openDashboardBtn) {
++                openDashboardBtn.disabled = !running || uiInternalDisabled;
++            }
++            return node;
++        };
+         o.onclick = function () {
+-            return nikki.openDashboard();
++            return nikki.openDashboard().catch(function (err) {
++                ui.addNotification(null, E('p', String(err || _('Failed to open dashboard.'))), 'warning');
++            });
+         };
  
          s = m.section(form.NamedSection, 'config', 'config', _('App Config'));
+@@ -117,14 +158,6 @@ return view.extend({
+         o.placeholder = _('Start Immidiately');
+         o.depends('boot_start', '1');
+ 
+-        o = s.option(form.Flag, 'scheduled_restart', _('Scheduled Restart'));
+-        o.rmempty = false;
+-
+-        o = s.option(form.Value, 'scheduled_restart_cron', _('Scheduled Restart Cron'));
+-        o.retain = true;
+-        o.rmempty = false;
+-        o.depends('scheduled_restart', '1');
+-
+         o = s.option(form.Flag, 'test_profile', _('Test Profile'));
+         o.rmempty = false;
  
 diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/ebpf.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/ebpf.js
 deleted file mode 100644
@@ -322,7 +378,7 @@ index dce138b..0000000
 -    }
 -});
 diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
-index 88caeb6..4b46a40 100644
+index 88caeb6..2bd9cd4 100644
 --- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
 +++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
 @@ -733,31 +733,30 @@ return view.extend({
@@ -330,7 +386,7 @@ index 88caeb6..4b46a40 100644
          s.tab('external_control', _('External Control Config'));
  
 -        o = s.taboption('external_control', form.Flag, 'ui_internal', _('Use Internal UI'));
-+        o = s.taboption('external_control', form.Flag, 'ui_internal', _('Disable External UI (Zashboard)'), _('Checked by default (Zashboard disabled). Uncheck to enable built-in Zashboard v3.30.0; empty API secret restricts listen address to 127.0.0.1.'));
++        o = s.taboption('external_control', form.Flag, 'ui_internal', _('Disable External UI (Zashboard)'), _('Unchecked by default (Zashboard enabled). A random API secret is generated on first start; empty secret restricts listen address to 127.0.0.1.'));
          o.rmempty = false;
  
          o = s.taboption('external_control', form.Value, 'ui_path', _('UI Path'));
@@ -357,12 +413,12 @@ index 88caeb6..4b46a40 100644
          o.depends('ui_internal', '0');
  
 -        o = s.taboption('external_control', form.Value, 'api_listen', _('API Listen'));
-+        o = s.taboption('external_control', form.Value, 'api_listen', _('API Listen'), _('When API Secret is empty, listen address is automatically restricted to 127.0.0.1 for security. To open Zashboard from LAN, set API Secret first and use 0.0.0.0:9999 (or LAN IP:9999).'));
++        o = s.taboption('external_control', form.Value, 'api_listen', _('API Listen'), _('Defaults to 0.0.0.0:9999 with an auto-generated API secret; when API Secret is empty, listen address is restricted to 127.0.0.1.'));
          o.datatype = 'ipaddrport(1)';
          o.placeholder = _('Unmodified');
  
 -        o = s.taboption('external_control', form.Value, 'api_secret', _('API Secret'));
-+        o = s.taboption('external_control', form.Value, 'api_secret', _('API Secret'), _('Required before exposing the API / Zashboard dashboard on LAN.'));
++        o = s.taboption('external_control', form.Value, 'api_secret', _('API Secret'), _('Auto-generated 16-char random secret on first start when Zashboard is enabled; empty secret keeps the API on 127.0.0.1.'));
          o.password = true;
          o.placeholder = _('Unmodified');
  
@@ -755,10 +811,10 @@ index c06233c..aba7f0d 100644
                  "/etc/nikki-rs/profiles/*.yaml": ["write"],
                  "/etc/nikki-rs/profiles/*.yml": ["write"],
 diff --git a/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs b/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs
-index fdae483..61736ed 100644
+index fdae483..ed8f421 100644
 --- a/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs
 +++ b/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs
-@@ -2,10 +2,22 @@
+@@ -2,30 +2,49 @@
  
  'use strict';
  
@@ -779,19 +835,52 @@ index fdae483..61736ed 100644
 +	return '/var/run/nikki-rs/curl-req.cfg';
 +}
 +
++function apk_installed_version(name) {
++	const raw = readfile('/lib/apk/db/installed');
++	if (raw == null)
++		return '';
++	let matched = false;
++	for (let line in split(raw, '\n')) {
++		line = trim(line);
++		if (line == '') {
++			matched = false;
++			continue;
++		}
++		if (substr(line, 0, 2) == 'P:') {
++			matched = (trim(substr(line, 2)) == name);
++		} else if (matched && substr(line, 0, 2) == 'V:') {
++			return trim(substr(line, 2));
++		}
++	}
++	return '';
++}
++
  const methods = {
  	version: {
  		call: function() {
-@@ -25,7 +37,7 @@ const methods = {
- 				}
- 			}
+ 			let process;
+-			let app = '';
+-			if (system('command -v opkg') == 0) {
+-				process = popen('opkg list-installed luci-app-nikki-rs | cut -d " " -f 3');
+-				if (process) {
+-					app = trim(process.read('all'));
+-					process.close();
+-				}
+-			} else if (system('command -v apk') == 0) {
+-				process = popen('apk list -I luci-app-nikki-rs | cut -d " " -f 1 | cut -d "-" -f 5');
+-				if (process) {
+-					app = trim(process.read('all'));
+-					process.close();
+-				}
+-			}
++			const app = apk_installed_version('luci-app-nikki-rs');
  			let core = '';
 -			process = popen('clash-rs -v | cut -d " " -f 2');
 +			process = popen('concord --version');
  			if (process) {
  				core = trim(process.read('all'));
  				process.close();
-@@ -88,30 +100,83 @@ const methods = {
+@@ -88,30 +107,83 @@ const methods = {
  			return { success: success };
  		}
  	},
@@ -887,7 +976,7 @@ index fdae483..61736ed 100644
  			return result;
  		}
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..71544d7 100644
+index 125b49a..8cdb02c 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -895,7 +984,7 @@ index 125b49a..71544d7 100644
  PKG_NAME:=nikki-rs
  PKG_VERSION:=1.0.9
 -PKG_RELEASE:=1
-+PKG_RELEASE:=9
++PKG_RELEASE:=10
  
  PKG_LICENSE:=GPL3.0+
  PKG_MAINTAINER:=Joseph Mory <morytyann@gmail.com>
@@ -1058,7 +1147,7 @@ index b569844..d796043 100644
  # For example:
  #
 diff --git a/nikki-rs/files/nikki-rs.conf b/nikki-rs/files/nikki-rs.conf
-index 9392b81..ed1c751 100644
+index 9392b81..c6e93fe 100644
 --- a/nikki-rs/files/nikki-rs.conf
 +++ b/nikki-rs/files/nikki-rs.conf
 @@ -1,20 +1,19 @@
@@ -1096,15 +1185,17 @@ index 9392b81..ed1c751 100644
  	option prefer 'remote'
  	option success '0'
  
-@@ -33,7 +32,10 @@ config mixin 'mixin'
+@@ -32,8 +31,11 @@ config mixin 'mixin'
+ 	option log_level 'error'
  	option mode 'rule'
  	option match_process 'off'
- 	option ui_internal '1'
+-	option ui_internal '1'
 -	option api_listen '[::]:9999'
++	option ui_internal '0'
 +	option ui_path 'ui'
 +	option ui_name 'zashboard'
 +	option ui_url 'https://github.com/Zephyruso/zashboard/releases/download/v3.30.0/dist-no-fonts.zip'
-+	option api_listen '127.0.0.1:9999'
++	option api_listen '0.0.0.0:9999'
  	option allow_lan '1'
  	option mixed_port '7890'
  	option tproxy_port '7892'
@@ -1302,7 +1393,7 @@ index 9392b81..ed1c751 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..e51c572 100644
+index 86a53c7..a8d4cac 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -1345,7 +1436,7 @@ index 86a53c7..e51c572 100644
  	if [ "$ecmp_node" = 1 ]; then
  		ucode -S "$ECMP_UC" "$RUN_PROFILE_PATH" "$RUN_DIR" "$ecmp_backup_dir" 2>> "$APP_LOG_PATH" || exit 1
  	fi
-@@ -125,12 +128,66 @@ mixin_profile() (
+@@ -125,12 +128,84 @@ mixin_profile() (
  			yq -M -i '(.listeners[] | select(.type == "tun")) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
  		fi
  	fi
@@ -1368,6 +1459,23 @@ index 86a53c7..e51c572 100644
 +lifecycle_log() {
 +	mkdir -p "$LOG_DIR" 2>/dev/null || true
 +	echo "[$(date "+%Y-%m-%d %H:%M:%S")] $1" >> "$LIFECYCLE_LOG_PATH" 2>/dev/null || true
++}
++
++# 面板默认开启且 UCI 未设密钥时生成 16 位随机密钥；生成失败则强制仅监听回环
++ensure_api_secret() {
++	[ "$(uci -q get nikki-rs.config.enabled)" = "1" ] || return 0
++	[ "$(uci -q get nikki-rs.mixin.ui_internal)" = "0" ] || return 0
++	[ -z "$(uci -q get nikki-rs.mixin.api_secret)" ] || return 0
++	local generated; generated=$(dd if=/dev/urandom bs=256 count=1 2>/dev/null | tr -dc 'A-Za-z0-9' | cut -c1-16)
++	if [ -n "$generated" ]; then
++		uci -q set nikki-rs.mixin.api_secret="$generated"
++		uci -q commit nikki-rs
++		log "UI" "Generated 16-char random API secret for Zashboard."
++	else
++		uci -q set nikki-rs.mixin.api_listen="127.0.0.1:9999"
++		uci -q commit nikki-rs
++		log "UI" "Failed to generate API secret: API stays bound to 127.0.0.1."
++	fi
 +}
 +
 +acquire_lock() {
@@ -1409,10 +1517,11 @@ index 86a53c7..e51c572 100644
 +}
 +
 +_start_service_locked() {
++	ensure_api_secret
  	# load config
  	config_load nikki-rs
  	# check if enabled
-@@ -139,11 +196,13 @@ start_service() {
+@@ -139,11 +214,13 @@ start_service() {
  	if [ "$enabled" = 0 ]; then
  		log "App" "Disabled."
  		log "App" "Exit."
@@ -1426,7 +1535,7 @@ index 86a53c7..e51c572 100644
  	# check if executable
  	if [ ! -x $PROG ]; then
  		log "App" "Core is not executable."
-@@ -156,7 +215,7 @@ start_service() {
+@@ -156,7 +233,7 @@ start_service() {
  	config_get_bool scheduled_restart "config" "scheduled_restart" 0
  	config_get scheduled_restart_cron "config" "scheduled_restart_cron"
  	config_get profile "config" "profile"
@@ -1435,7 +1544,7 @@ index 86a53c7..e51c572 100644
  	config_get_bool core_only "config" "core_only" 0
  	## procd config
  	### general
-@@ -172,8 +231,8 @@ start_service() {
+@@ -172,8 +249,8 @@ start_service() {
  	config_get rlimit_data_hard "procd" "rlimit_data_hard"
  	config_get rlimit_stack_soft "procd" "rlimit_stack_soft"
  	config_get rlimit_stack_hard "procd" "rlimit_stack_hard"
@@ -1446,16 +1555,7 @@ index 86a53c7..e51c572 100644
  	## mixin config
  	### overwrite
  	local overwrite_authentication overwrite_tun_dns_hijack overwrite_fake_ip_filter overwrite_black_filter overwrite_hosts overwrite_dns_nameserver overwrite_dns_proxy_server_nameserver overwrite_dns_nameserver_policy ui_internal overwrite_sniffer_force_domain_name overwrite_sniffer_ignore_domain_name overwrite_sniffer_sniff overwrite_mmdb overwrite_geosite overwrite_asn_mmdb overwrite_ecmp_global ecmp_node
-@@ -185,7 +244,7 @@ start_service() {
- 	config_get_bool overwrite_dns_nameserver "mixin" "dns_nameserver" 0
- 	config_get_bool overwrite_dns_proxy_server_nameserver "mixin" "dns_proxy_server_nameserver" 0
- 	config_get_bool overwrite_dns_nameserver_policy "mixin" "dns_nameserver_policy" 0
--	config_get_bool ui_internal "mixin" "ui_internal" 0
-+	config_get_bool ui_internal "mixin" "ui_internal" 1
- 	config_get_bool overwrite_sniffer_force_domain_name "mixin" "sniffer_force_domain_name" 0
- 	config_get_bool overwrite_sniffer_ignore_domain_name "mixin" "sniffer_ignore_domain_name" 0
- 	config_get_bool overwrite_sniffer_sniff "mixin" "sniffer_sniff" 0
-@@ -216,6 +275,12 @@ start_service() {
+@@ -216,6 +293,12 @@ start_service() {
  	local log_scheduled_clear log_scheduled_clear_cron
  	config_get_bool log_scheduled_clear "log" "scheduled_clear" 0
  	config_get log_scheduled_clear_cron "log" "scheduled_clear_cron"
@@ -1468,7 +1568,7 @@ index 86a53c7..e51c572 100644
  	# get profile
  	local profile_type; profile_type=$(echo "$profile" | cut -d ':' -f 1)
  	local profile_id; profile_id=$(echo "$profile" | cut -d ':' -f 2)
-@@ -225,8 +290,9 @@ start_service() {
+@@ -225,8 +308,9 @@ start_service() {
  		log "Profile" "Use file: $profile_name."
  		if [ ! -f "$profile_file" ]; then
  			log "Profile" "File not found."
@@ -1479,7 +1579,7 @@ index 86a53c7..e51c572 100644
  		fi
  		cp -f "$profile_file" "$RUN_PROFILE_PATH"
  	elif [ "$profile_type" = "subscription" ]; then
-@@ -241,14 +307,16 @@ start_service() {
+@@ -241,14 +325,16 @@ start_service() {
  		fi
  		if [ ! -f "$subscription_file" ]; then
  			log "Profile" "Subscription file not found."
@@ -1498,7 +1598,7 @@ index 86a53c7..e51c572 100644
  	fi
  	# mixin
  	local ecmp_backup_dir=""
-@@ -262,6 +330,15 @@ start_service() {
+@@ -262,6 +348,15 @@ start_service() {
  			ecmp_backup_dir=""
  		fi
  	}
@@ -1514,7 +1614,7 @@ index 86a53c7..e51c572 100644
  	cleanup_ecmp_backup() {
  		if [ -n "$ecmp_backup_dir" ] && [ -d "$ecmp_backup_dir" ]; then
  			rm -rf "$ecmp_backup_dir"
-@@ -270,48 +347,60 @@ start_service() {
+@@ -270,48 +365,60 @@ start_service() {
  	}
  	if [ "$core_only" = 0 ]; then
  		if [ "$ecmp_node" = 1 ]; then
@@ -1585,7 +1685,7 @@ index 86a53c7..e51c572 100644
  				log "Profile" "Check failed."
  				log "Profile" "TUN should be defined."
  				log "App" "Exit."
-@@ -322,67 +411,50 @@ start_service() {
+@@ -322,67 +429,50 @@ start_service() {
  	elif [ "$core_only" = 0 ] && [ "$ebpf_enabled" = 1 ]; then
  		log "Profile" "Checking eBPF..."
  		if yq -M -e '(has("ebpf") and (.ebpf | .enable)) | not' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
@@ -1671,7 +1771,7 @@ index 86a53c7..e51c572 100644
  	# set started flag
  	touch "$STARTED_FLAG_PATH"
  }
-@@ -500,6 +572,15 @@ service_started() {
+@@ -500,6 +590,15 @@ service_started() {
  				fi
  			fi
  		fi
@@ -1687,7 +1787,7 @@ index 86a53c7..e51c572 100644
  		# ip route and rule
  		if [ "$tproxy_enable" = 1 ]; then
  			if [ "$ipv4_proxy" = 1 ]; then
-@@ -528,23 +609,44 @@ service_started() {
+@@ -528,23 +627,44 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -1735,7 +1835,7 @@ index 86a53c7..e51c572 100644
  	start
  }
  
-@@ -553,53 +655,23 @@ service_triggers() {
+@@ -553,53 +673,23 @@ service_triggers() {
  }
  
  cleanup() {
@@ -1795,7 +1895,7 @@ index 86a53c7..e51c572 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-@@ -608,8 +680,6 @@ cleanup() {
+@@ -608,8 +698,6 @@ cleanup() {
  	if rm "$BRIDGE_NF_CALL_IP6TABLES_FLAG_PATH" > /dev/null 2>&1; then
  		sysctl -q -w net.bridge.bridge-nf-call-ip6tables=1
  	fi
@@ -1804,7 +1904,7 @@ index 86a53c7..e51c572 100644
  }
  
  clear_logs() {
-@@ -880,80 +950,22 @@ update_rule_provider() {
+@@ -880,80 +968,22 @@ update_rule_provider() {
  	uci_commit "nikki-rs"
  }
  
@@ -2139,7 +2239,7 @@ index 0000000..bace537
 +exit 0
 diff --git a/nikki-rs/files/scripts/update-zashboard.sh b/nikki-rs/files/scripts/update-zashboard.sh
 new file mode 100755
-index 0000000..563ab16
+index 0000000..3c8ab0a
 --- /dev/null
 +++ b/nikki-rs/files/scripts/update-zashboard.sh
 @@ -0,0 +1,227 @@
@@ -2152,7 +2252,7 @@ index 0000000..563ab16
 +prepare_files
 +
 +ui_internal=$(uci -q get nikki-rs.mixin.ui_internal 2>/dev/null)
-+[ -n "$ui_internal" ] || ui_internal="1"
++[ -n "$ui_internal" ] || ui_internal="0"
 +ui_path=$(uci -q get nikki-rs.mixin.ui_path 2>/dev/null)
 +[ -n "$ui_path" ] || ui_path="ui"
 +ui_name=$(uci -q get nikki-rs.mixin.ui_name 2>/dev/null)
