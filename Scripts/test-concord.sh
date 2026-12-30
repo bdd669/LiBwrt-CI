@@ -61,7 +61,7 @@ grep -q 'rm -f "\$\${IPKG_INSTROOT}"/etc/rc.d/S\*easytier' "$ROOT/Config/easytie
 grep -q 'procd_set_param respawn 3600 5 5' "$ROOT/Config/easytier/files/etc/init.d/easytier"
 ! grep -q 'procd_set_param respawn 3600 5 0' "$ROOT/Config/easytier/files/etc/init.d/easytier"
 
-# ax6-maint 默认全关、声明 conffiles、postinst 禁用开机自启
+# ax6-maint 默认全关、声明 conffiles、保留 S98ax6-maint 以注册 procd reload trigger（严禁 postinst 删符号）
 awk '
   /^config reboot/ { sec="reboot"; next }
   /^config logclear/ { sec="logclear"; next }
@@ -71,7 +71,7 @@ awk '
   }
 ' "$ROOT/Config/luci-app-ax6-maint/root/etc/config/ax6-maint"
 grep -q '^/etc/config/ax6-maint$' "$ROOT/Config/luci-app-ax6-maint/Makefile"
-grep -q 'rm -f "\$\${IPKG_INSTROOT}"/etc/rc.d/S\*ax6-maint' "$ROOT/Config/luci-app-ax6-maint/Makefile"
+! grep -q 'S\*ax6-maint' "$ROOT/Config/luci-app-ax6-maint/Makefile"
 
 # SQM 出厂默认补丁检查：script=nss-zk.qos、interface=wan、速率=0、enabled=0
 SQM_DEF_PATCH="$ROOT/Config/patches/sqm-scripts-defaults.patch"
@@ -121,6 +121,15 @@ grep -q 'easytier_ip' "$PATCH"
 grep -q '11010' "$PATCH"
 grep -q "option api_secret ''" "$PATCH"
 grep -q "option api_listen '127.0.0.1:9999'" "$PATCH"
+# 防回归：除 easytier 外，仓库与补丁不得删 S*ax6-maint / S*nikki-rs，也不得在 nikki-rs.init 自动 disable/enable 删改符号
+if grep -rnE 'S\*ax6-maint|S\*nikki-rs' --exclude='test-concord.sh' "$ROOT/Config" "$ROOT/Scripts"; then
+	echo "ERROR: 严禁在 postinst/脚本中删除 S*ax6-maint 或 S*nikki-rs（会破坏 procd reload trigger）" >&2
+	exit 1
+fi
+if grep -qE '/etc/init\.d/nikki-rs (disable|enable)' "$PATCH"; then
+	echo "ERROR: 补丁中严禁在 nikki-rs.init 自动执行 enable/disable 删改 S99nikki-rs" >&2
+	exit 1
+fi
 # ucode 使用 POSIX ERE (regcomp REG_EXTENDED)，严禁非捕获分组 (?:
 if grep -qF '(?:' "$PATCH"; then
 	echo "ERROR: 补丁中存在 ucode POSIX ERE 不支持的 (?: 非捕获分组" >&2
@@ -153,9 +162,16 @@ fi
 
 if [ -n "$CHECK_NIKKI_DIR" ]; then
 	CONF="$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.conf"
-	# 默认值全部关闭 / 安全默认值检查
-	grep -q "^[[:space:]]*option enabled '0'" "$CONF"
-	grep -q "^[[:space:]]*option boot_start '0'" "$CONF"
+	# 默认值全部关闭 / 安全默认值检查（精确限定 config config 'config' 区块的主开关）
+	awk '
+		/^config config \047config\047/ { in_cfg=1; next }
+		/^config / { in_cfg=0 }
+		in_cfg && $1 == "option" && $2 == "enabled" { en=$3; has_en=1 }
+		in_cfg && $1 == "option" && $2 == "boot_start" { bs=$3; has_bs=1 }
+		END {
+			if (!has_en || en != "\0470\047" || !has_bs || bs != "\0470\047") exit 1
+		}
+	' "$CONF"
 	grep -q "^[[:space:]]*option test_profile '1'" "$CONF"
 	grep -q "^[[:space:]]*option ui_internal '1'" "$CONF"
 	grep -q "^[[:space:]]*option api_secret ''" "$CONF"
@@ -180,10 +196,12 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 		in_rp && /option update / { exit 1 }
 		END { if (n != 9) exit 1 }
 	' "$CONF"
-	# migrate.sh 已删除、postinst 禁用默认开机自启
+	# migrate.sh 已删除；保留 S99nikki-rs 与 boot_func() 注册 reload trigger，严禁 postinst/init 删符号
 	[ ! -e "$CHECK_NIKKI_DIR/nikki-rs/files/uci-defaults/migrate.sh" ]
 	! grep -q 'migrate\.sh' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
-	grep -q 'rm -f "\$\${IPKG_INSTROOT}"/etc/rc.d/S\*nikki-rs' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
+	! grep -q 'S\*nikki-rs' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
+	! grep -qE '/etc/init\.d/nikki-rs (disable|enable)' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'rc_procd :' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	# 若在 CI 构建目录运行，校验 SQM 默认值补丁已注入
 	if [ -n "$WRT_DIR" ]; then
 		SQM_INJ="$WRT_DIR/feeds/packages/net/sqm-scripts/patches/002-ax6-sqm-defaults.patch"

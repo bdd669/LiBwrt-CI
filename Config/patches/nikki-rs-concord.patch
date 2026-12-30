@@ -399,7 +399,7 @@ index fdae483..88d12e0 100644
  		args: { method: 'method', path: 'path', query: 'query', body: 'body' },
  		call: function(req) {
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..a5f1c33 100644
+index 125b49a..ac0c66f 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -12,9 +12,9 @@ include $(INCLUDE_DIR)/package.mk
@@ -432,7 +432,7 @@ index 125b49a..a5f1c33 100644
  
  	$(INSTALL_DATA) $(CURDIR)/files/dns/black_filter $(1)/etc/nikki-rs/dns/black_filter
  	$(INSTALL_DATA) $(CURDIR)/files/dns/fake_ip_filter $(1)/etc/nikki-rs/dns/fake_ip_filter
-@@ -76,12 +80,20 @@ define Package/nikki-rs/install
+@@ -76,7 +80,6 @@ define Package/nikki-rs/install
  	$(INSTALL_DIR) $(1)/etc/uci-defaults
  	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/firewall.sh $(1)/etc/uci-defaults/99_firewall_nikki-rs
  	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/init.sh $(1)/etc/uci-defaults/99_init_nikki-rs
@@ -440,20 +440,6 @@ index 125b49a..a5f1c33 100644
  
  	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
  	$(INSTALL_DATA) $(CURDIR)/files/nikki-rs.upgrade $(1)/lib/upgrade/keep.d/nikki-rs
- endef
- 
-+define Package/nikki-rs/postinst
-+#!/bin/sh
-+# 默认不开机自启，避免未启用时开机执行 boot_func/prepare_files；启用 boot_start 后由 init 脚本同步
-+if [ -n "$${IPKG_INSTROOT}" ]; then
-+	rm -f "$${IPKG_INSTROOT}"/etc/rc.d/S*nikki-rs "$${IPKG_INSTROOT}"/etc/rc.d/K*nikki-rs
-+fi
-+exit 0
-+endef
-+
- define Package/nikki-rs/postrm
- #!/bin/sh
- if [ -z $${IPKG_INSTROOT} ]; then
 diff --git a/nikki-rs/files/default.yaml b/nikki-rs/files/default.yaml
 index 29bf796..b54fc05 100644
 --- a/nikki-rs/files/default.yaml
@@ -708,7 +694,7 @@ index 9392b81..f845368 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..f16a855 100644
+index 86a53c7..4ce0f78 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -750,27 +736,7 @@ index 86a53c7..f16a855 100644
  	mv -f "$RUN_PROFILE_PATH" "$mixin_target" || exit 1
  )
  
-@@ -137,10 +153,19 @@ start_service() {
- 	local enabled
- 	config_get_bool enabled "config" "enabled" 0
- 	if [ "$enabled" = 0 ]; then
-+		/etc/init.d/nikki-rs disable >/dev/null 2>&1 || true
- 		log "App" "Disabled."
- 		log "App" "Exit."
- 		return
- 	fi
-+	# sync boot symlink with boot_start (package postinst removes S*nikki-rs by default)
-+	local boot_start
-+	config_get_bool boot_start "config" "boot_start" 0
-+	if [ "$boot_start" = 1 ]; then
-+		/etc/init.d/nikki-rs enable >/dev/null 2>&1 || true
-+	else
-+		/etc/init.d/nikki-rs disable >/dev/null 2>&1 || true
-+	fi
- 	# start
- 	log "App" "Enabled."
- 	log "App" "Start."
-@@ -156,7 +181,7 @@ start_service() {
+@@ -156,7 +172,7 @@ start_service() {
  	config_get_bool scheduled_restart "config" "scheduled_restart" 0
  	config_get scheduled_restart_cron "config" "scheduled_restart_cron"
  	config_get profile "config" "profile"
@@ -779,7 +745,7 @@ index 86a53c7..f16a855 100644
  	config_get_bool core_only "config" "core_only" 0
  	## procd config
  	### general
-@@ -185,7 +210,7 @@ start_service() {
+@@ -185,7 +201,7 @@ start_service() {
  	config_get_bool overwrite_dns_nameserver "mixin" "dns_nameserver" 0
  	config_get_bool overwrite_dns_proxy_server_nameserver "mixin" "dns_proxy_server_nameserver" 0
  	config_get_bool overwrite_dns_nameserver_policy "mixin" "dns_nameserver_policy" 0
@@ -788,7 +754,7 @@ index 86a53c7..f16a855 100644
  	config_get_bool overwrite_sniffer_force_domain_name "mixin" "sniffer_force_domain_name" 0
  	config_get_bool overwrite_sniffer_ignore_domain_name "mixin" "sniffer_ignore_domain_name" 0
  	config_get_bool overwrite_sniffer_sniff "mixin" "sniffer_sniff" 0
-@@ -216,6 +241,12 @@ start_service() {
+@@ -216,6 +232,12 @@ start_service() {
  	local log_scheduled_clear log_scheduled_clear_cron
  	config_get_bool log_scheduled_clear "log" "scheduled_clear" 0
  	config_get log_scheduled_clear_cron "log" "scheduled_clear_cron"
@@ -801,7 +767,7 @@ index 86a53c7..f16a855 100644
  	# get profile
  	local profile_type; profile_type=$(echo "$profile" | cut -d ':' -f 1)
  	local profile_id; profile_id=$(echo "$profile" | cut -d ':' -f 2)
-@@ -225,8 +256,9 @@ start_service() {
+@@ -225,8 +247,9 @@ start_service() {
  		log "Profile" "Use file: $profile_name."
  		if [ ! -f "$profile_file" ]; then
  			log "Profile" "File not found."
@@ -812,7 +778,7 @@ index 86a53c7..f16a855 100644
  		fi
  		cp -f "$profile_file" "$RUN_PROFILE_PATH"
  	elif [ "$profile_type" = "subscription" ]; then
-@@ -241,14 +273,16 @@ start_service() {
+@@ -241,14 +264,16 @@ start_service() {
  		fi
  		if [ ! -f "$subscription_file" ]; then
  			log "Profile" "Subscription file not found."
@@ -831,7 +797,7 @@ index 86a53c7..f16a855 100644
  	fi
  	# mixin
  	local ecmp_backup_dir=""
-@@ -262,6 +296,15 @@ start_service() {
+@@ -262,6 +287,15 @@ start_service() {
  			ecmp_backup_dir=""
  		fi
  	}
@@ -847,7 +813,7 @@ index 86a53c7..f16a855 100644
  	cleanup_ecmp_backup() {
  		if [ -n "$ecmp_backup_dir" ] && [ -d "$ecmp_backup_dir" ]; then
  			rm -rf "$ecmp_backup_dir"
-@@ -270,48 +313,56 @@ start_service() {
+@@ -270,48 +304,56 @@ start_service() {
  	}
  	if [ "$core_only" = 0 ]; then
  		if [ "$ecmp_node" = 1 ]; then
@@ -914,7 +880,7 @@ index 86a53c7..f16a855 100644
  				log "Profile" "Check failed."
  				log "Profile" "TUN should be defined."
  				log "App" "Exit."
-@@ -322,39 +373,39 @@ start_service() {
+@@ -322,39 +364,39 @@ start_service() {
  	elif [ "$core_only" = 0 ] && [ "$ebpf_enabled" = 1 ]; then
  		log "Profile" "Checking eBPF..."
  		if yq -M -e '(has("ebpf") and (.ebpf | .enable)) | not' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
@@ -963,7 +929,7 @@ index 86a53c7..f16a855 100644
  
  	procd_append_param limits nproc="${rlimit_nproc_soft} ${rlimit_nproc_hard}"
  	procd_append_param limits as="${rlimit_address_space_soft:-unlimited} ${rlimit_address_space_hard:-unlimited}"
-@@ -378,11 +429,19 @@ start_service() {
+@@ -378,11 +420,19 @@ start_service() {
  	local mixin_rule_provider rule_provider_scheduled_update rule_provider_scheduled_update_cron
  	config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
  	config_get_bool rule_provider_scheduled_update "mixin" "rule_provider_scheduled_update" 0
@@ -984,7 +950,7 @@ index 86a53c7..f16a855 100644
  	# set started flag
  	touch "$STARTED_FLAG_PATH"
  }
-@@ -528,13 +587,20 @@ service_started() {
+@@ -528,13 +578,20 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -1006,7 +972,7 @@ index 86a53c7..f16a855 100644
  		fi
  	fi
  }
-@@ -559,47 +625,16 @@ cleanup() {
+@@ -559,47 +616,16 @@ cleanup() {
  	## log config
  	local log_clear_at_stop
  	config_get_bool log_clear_at_stop "log" "clear_at_stop" 0
@@ -1057,7 +1023,7 @@ index 86a53c7..f16a855 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-@@ -610,6 +645,7 @@ cleanup() {
+@@ -610,6 +636,7 @@ cleanup() {
  	fi
  	# delete cron
  	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
@@ -1065,7 +1031,7 @@ index 86a53c7..f16a855 100644
  }
  
  clear_logs() {
-@@ -880,80 +916,22 @@ update_rule_provider() {
+@@ -880,80 +907,22 @@ update_rule_provider() {
  	uci_commit "nikki-rs"
  }
  
