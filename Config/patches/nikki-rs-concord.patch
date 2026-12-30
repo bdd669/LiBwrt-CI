@@ -945,7 +945,7 @@ index 9392b81..94a8a8c 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..6d45b00 100644
+index 86a53c7..b2e5d5c 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -1348,7 +1348,7 @@ index 86a53c7..6d45b00 100644
  		# ip route and rule
  		if [ "$tproxy_enable" = 1 ]; then
  			if [ "$ipv4_proxy" = 1 ]; then
-@@ -528,23 +662,33 @@ service_started() {
+@@ -528,24 +662,44 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -1362,10 +1362,12 @@ index 86a53c7..6d45b00 100644
  		# check hijack
  		if nft list tables | grep -q nikki-rs; then
  			log "Proxy" "Hijack successful."
++			lifecycle_log "started"
  		else
 +			failopen_cleanup
  			log "Proxy" "Hijack failed."
  			log "App" "Exit."
++			lifecycle_log "hijack failed"
 +			return 1
  		fi
  	fi
@@ -1373,6 +1375,11 @@ index 86a53c7..6d45b00 100644
  
  service_stopped() {
 -	cleanup
++	if [ -f "$TEMP_DIR/reloading.flag" ]; then
++		rm -f "$TEMP_DIR/reloading.flag"
++		cleanup 1
++		return 0
++	fi
 +	cleanup 0
 +	log "App" "Stopped."
 +	log "App" "Exit."
@@ -1381,11 +1388,15 @@ index 86a53c7..6d45b00 100644
  
  reload_service() {
 -	cleanup
++	mkdir -p "$TEMP_DIR" 2>/dev/null || true
++	touch "$TEMP_DIR/reloading.flag"
 +	cleanup 1
  	start
++	rm -f "$TEMP_DIR/reloading.flag"
  }
  
-@@ -553,53 +697,23 @@ service_triggers() {
+ service_triggers() {
+@@ -553,53 +707,23 @@ service_triggers() {
  }
  
  cleanup() {
@@ -1404,7 +1415,7 @@ index 86a53c7..6d45b00 100644
 -	# clear logs if needed
 -	if [  "$log_clear_at_stop" = 1 ]; then
 +	# clear logs if needed（reload 不清日志，仅显式 stop 且 clear_at_stop=1 时清）
-+	if [ "$keep_logs" != "1" ] && [ "$log_clear_at_stop" = 1 ]; then
++	if [ "$keep_logs" != "1" ] && [ ! -f "$TEMP_DIR/reloading.flag" ] && [ "$log_clear_at_stop" = 1 ]; then
  		echo -n > "$APP_LOG_PATH"
  		echo -n > "$CORE_LOG_PATH"
  		log "Log" "Logs are cleared due to clear at stop is enabled."
@@ -1445,7 +1456,7 @@ index 86a53c7..6d45b00 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-@@ -608,8 +722,11 @@ cleanup() {
+@@ -608,8 +732,11 @@ cleanup() {
  	if rm "$BRIDGE_NF_CALL_IP6TABLES_FLAG_PATH" > /dev/null 2>&1; then
  		sysctl -q -w net.bridge.bridge-nf-call-ip6tables=1
  	fi
@@ -1459,7 +1470,7 @@ index 86a53c7..6d45b00 100644
  }
  
  clear_logs() {
-@@ -880,80 +997,22 @@ update_rule_provider() {
+@@ -880,80 +1007,22 @@ update_rule_provider() {
  	uci_commit "nikki-rs"
  }
  
@@ -2554,10 +2565,10 @@ index 6458f1a..9df3b10 100644
  		ct direction reply counter return
  		fib daddr type { local, broadcast, anycast, multicast } counter return
 diff --git a/nikki-rs/files/ucode/mixin.uc b/nikki-rs/files/ucode/mixin.uc
-index f9043a0..cdc330e 100644
+index f9043a0..676afe9 100644
 --- a/nikki-rs/files/ucode/mixin.uc
 +++ b/nikki-rs/files/ucode/mixin.uc
-@@ -21,15 +21,35 @@ config['mode'] = uci.get('nikki-rs', 'mixin', 'mode');
+@@ -21,15 +21,34 @@ config['mode'] = uci.get('nikki-rs', 'mixin', 'mode');
  config['find-process-mode'] = uci.get('nikki-rs', 'mixin', 'match_process');
  config['interface-name'] = outbound_device;
  config['ipv6'] = uci_bool(uci.get('nikki-rs', 'mixin', 'ipv6'));
@@ -2570,6 +2581,7 @@ index f9043a0..cdc330e 100644
  if (!uci_bool(uci.get('nikki-rs', 'mixin', 'ui_internal'))) {
 -	config['external-ui'] = uci.get('nikki-rs', 'mixin', 'ui_path');
 -	config['external-ui-name'] = uci.get('nikki-rs', 'mixin', 'ui_name');
+-	config['external-ui-url'] = uci.get('nikki-rs', 'mixin', 'ui_url');
 +	let ui_path = trim(uci.get('nikki-rs', 'mixin', 'ui_path') ?? '');
 +	if (ui_path == '' || substr(ui_path, 0, 1) == '/' || index(ui_path, '..') >= 0) {
 +		ui_path = 'ui';
@@ -2580,7 +2592,6 @@ index f9043a0..cdc330e 100644
 +	}
 +	config['external-ui'] = ui_path;
 +	config['external-ui-name'] = ui_name;
- 	config['external-ui-url'] = uci.get('nikki-rs', 'mixin', 'ui_url');
  }
 -config['external-controller'] = uci.get('nikki-rs', 'mixin', 'api_listen');
 -config['secret'] = uci.get('nikki-rs', 'mixin', 'api_secret');
@@ -2598,7 +2609,7 @@ index f9043a0..cdc330e 100644
  
  config['allow-lan'] = uci_bool(uci.get('nikki-rs', 'mixin', 'allow_lan'));
  config['port'] = uci_int(uci.get('nikki-rs', 'mixin', 'http_port'));
-@@ -63,7 +83,6 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'authentication'))) {
+@@ -63,7 +82,6 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'authentication'))) {
  
  config['tun'] = {};
  config['tun']['enable'] = uci_bool(uci.get('nikki-rs', 'mixin', 'tun_enabled'));
@@ -2606,7 +2617,7 @@ index f9043a0..cdc330e 100644
  config['tun']['device'] = uci.get('nikki-rs', 'mixin', 'tun_device');
  config['tun']['stack'] = uci.get('nikki-rs', 'mixin', 'tun_stack');
  config['tun']['mtu'] = uci_int(uci.get('nikki-rs', 'mixin', 'tun_mtu') ?? uci.get('nikki-rs', 'mixin', 'tun_gso_max_size'));
-@@ -103,17 +122,6 @@ if (length(fallback_filter) > 0) {
+@@ -103,17 +121,6 @@ if (length(fallback_filter) > 0) {
  	push(config['dns']['fallback-filter']['domain'], ...fallback_filter);
  }
  
@@ -2624,7 +2635,7 @@ index f9043a0..cdc330e 100644
  config['dns']['respect-rules'] = uci_bool(uci.get('nikki-rs', 'mixin', 'dns_respect_rules'));
  config['dns']['use-hosts'] = uci_bool(uci.get('nikki-rs', 'mixin', 'dns_hosts'));
  if (uci_bool(uci.get('nikki-rs', 'mixin', 'hosts'))) {
-@@ -199,6 +207,23 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
+@@ -199,6 +206,23 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
  if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameserver'))) {
  	config['dns']['proxy-server-nameserver'] = uci_array(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameservers'));
  }
@@ -2648,7 +2659,7 @@ index f9043a0..cdc330e 100644
  if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver_policy'))) {
  	config['dns']['nameserver-policy'] = {};
  	uci.foreach('nikki-rs', 'nameserver_policy', (section) => {
-@@ -240,7 +265,9 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'rule_provider'))) {
+@@ -240,7 +264,9 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'rule_provider'))) {
  		}
  		let file_path = section.file_path;
  		if (section.type == 'http' && (file_path == null || length(file_path) == 0)) {
@@ -2659,7 +2670,7 @@ index f9043a0..cdc330e 100644
  		}
  		config['rule-providers'][section.name] = {
  			type: 'file',
-@@ -414,4 +441,59 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
+@@ -414,4 +440,59 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
  
  }
  
