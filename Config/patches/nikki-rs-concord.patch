@@ -561,7 +561,7 @@ index fdae483..61736ed 100644
  			return result;
  		}
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..382ee47 100644
+index 125b49a..6738c4b 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -602,10 +602,11 @@ index 125b49a..382ee47 100644
  
  	$(INSTALL_DATA) $(CURDIR)/files/dns/black_filter $(1)/etc/nikki-rs/dns/black_filter
  	$(INSTALL_DATA) $(CURDIR)/files/dns/fake_ip_filter $(1)/etc/nikki-rs/dns/fake_ip_filter
-@@ -76,12 +79,22 @@ define Package/nikki-rs/install
+@@ -75,13 +78,22 @@ define Package/nikki-rs/install
+ 
  	$(INSTALL_DIR) $(1)/etc/uci-defaults
  	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/firewall.sh $(1)/etc/uci-defaults/99_firewall_nikki-rs
- 	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/init.sh $(1)/etc/uci-defaults/99_init_nikki-rs
+-	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/init.sh $(1)/etc/uci-defaults/99_init_nikki-rs
 -	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/migrate.sh $(1)/etc/uci-defaults/99_migrate_nikki-rs
  
  	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
@@ -731,10 +732,17 @@ index b569844..d796043 100644
  # For example:
  #
 diff --git a/nikki-rs/files/nikki-rs.conf b/nikki-rs/files/nikki-rs.conf
-index 9392b81..971d82b 100644
+index 9392b81..ed1c751 100644
 --- a/nikki-rs/files/nikki-rs.conf
 +++ b/nikki-rs/files/nikki-rs.conf
-@@ -8,13 +8,13 @@ config config 'config'
+@@ -1,20 +1,19 @@
+ config status 'status'
+ 
+ config config 'config'
+-	option init '1'
+ 	option enabled '0'
+ 	option boot_start '0'
+ 	option profile 'file:default.yaml'
  	option start_delay '0'
  	option scheduled_restart '0'
  	option scheduled_restart_cron '0 3 * * *'
@@ -751,7 +759,7 @@ index 9392b81..971d82b 100644
  
  config core 'core'
  	option redirect_listener_name 'redir-in'
-@@ -23,8 +23,8 @@ config core 'core'
+@@ -23,8 +22,8 @@ config core 'core'
  
  config subscription 'subscription'
  	option name 'default'
@@ -762,7 +770,7 @@ index 9392b81..971d82b 100644
  	option prefer 'remote'
  	option success '0'
  
-@@ -33,7 +33,10 @@ config mixin 'mixin'
+@@ -33,7 +32,10 @@ config mixin 'mixin'
  	option mode 'rule'
  	option match_process 'off'
  	option ui_internal '1'
@@ -774,7 +782,7 @@ index 9392b81..971d82b 100644
  	option allow_lan '1'
  	option mixed_port '7890'
  	option tproxy_port '7892'
-@@ -71,11 +74,11 @@ config mixin 'mixin'
+@@ -71,11 +73,11 @@ config mixin 'mixin'
  	option rule_provider '1'
  	option mixin_file_content '0'
  	option proxy_node '1'
@@ -788,7 +796,7 @@ index 9392b81..971d82b 100644
  	option fake_ip6_range 'fc00::/18'
  	option fake_ip_ttl '1'
  	option fake_ip_filter_mode 'blacklist'
-@@ -83,13 +86,14 @@ config mixin 'mixin'
+@@ -83,13 +85,14 @@ config mixin 'mixin'
  	list fake_ip_filters '+.local'
  	list fake_ip_filters 'rule-set:geosite-cn'
  	list fake_ip_filters 'rule-set:apple-cn'
@@ -804,7 +812,7 @@ index 9392b81..971d82b 100644
  	option sniffer_force_domain_name '0'
  	option sniffer_ignore_domain_name '0'
  	option sniffer_sniff '0'
-@@ -114,9 +118,9 @@ config mixin 'mixin'
+@@ -114,9 +117,9 @@ config mixin 'mixin'
  	option ecmp_node '0'
  
  config authentication
@@ -816,7 +824,7 @@ index 9392b81..971d82b 100644
  
  config hosts
  	option enabled '0'
-@@ -204,15 +208,19 @@ config proxy 'proxy'
+@@ -204,15 +207,19 @@ config proxy 'proxy'
  	list reserved_ip6 'fe80::/10'
  	list reserved_ip6 'ff00::/8'
  	list bypass_dscp '4'
@@ -840,7 +848,7 @@ index 9392b81..971d82b 100644
  
  config router_access_control
  	option enabled '1'
-@@ -231,6 +239,7 @@ config router_access_control
+@@ -231,6 +238,7 @@ config router_access_control
  	list cgroup 'services/adguardhome'
  	list cgroup 'services/aria2'
  	list cgroup 'services/dnsmasq'
@@ -848,7 +856,7 @@ index 9392b81..971d82b 100644
  	list cgroup 'services/netbird'
  	list cgroup 'services/qbittorrent'
  	list cgroup 'services/sysntpd'
-@@ -265,7 +274,7 @@ config routing 'routing'
+@@ -265,7 +273,7 @@ config routing 'routing'
  config editor 'editor'
  
  config log 'log'
@@ -857,7 +865,7 @@ index 9392b81..971d82b 100644
  	option scheduled_clear '0'
  	option scheduled_clear_cron '0 3 * * *'
  	option scheduled_clear_size_limit '1'
-@@ -277,10 +286,9 @@ config rule_provider
+@@ -277,10 +285,9 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/ai.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
@@ -871,7 +879,7 @@ index 9392b81..971d82b 100644
  
  
  config rule_provider
-@@ -289,9 +297,8 @@ config rule_provider
+@@ -289,9 +296,8 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/ads.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
@@ -883,7 +891,7 @@ index 9392b81..971d82b 100644
  
  config rule_provider
  	option name 'microsoft-cn'
-@@ -299,9 +306,8 @@ config rule_provider
+@@ -299,9 +305,8 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/microsoft-cn.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
@@ -895,7 +903,7 @@ index 9392b81..971d82b 100644
  
  config rule_provider
  	option name 'apple-cn'
-@@ -309,9 +315,8 @@ config rule_provider
+@@ -309,9 +314,8 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/apple-cn.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
@@ -907,7 +915,7 @@ index 9392b81..971d82b 100644
  
  config rule_provider
  	option name 'google-lite'
-@@ -319,9 +324,8 @@ config rule_provider
+@@ -319,9 +323,8 @@ config rule_provider
  	option url 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/refs/heads/meta/geo-lite/geosite/google.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
@@ -919,7 +927,7 @@ index 9392b81..971d82b 100644
  
  config rule_provider
  	option name 'youtube'
-@@ -329,9 +333,8 @@ config rule_provider
+@@ -329,9 +332,8 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/youtube.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
@@ -931,7 +939,7 @@ index 9392b81..971d82b 100644
  
  config rule_provider
  	option name 'media'
-@@ -339,9 +342,8 @@ config rule_provider
+@@ -339,9 +341,8 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/media.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
@@ -943,7 +951,7 @@ index 9392b81..971d82b 100644
  
  config rule_provider
  	option name 'telegramip'
-@@ -349,9 +351,8 @@ config rule_provider
+@@ -349,9 +350,8 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/telegramip.mrs'
  	option file_format 'mrs'
  	option behavior 'ipcidr'
@@ -955,7 +963,7 @@ index 9392b81..971d82b 100644
  
  config rule_provider
  	option name 'geosite-cn'
-@@ -359,9 +360,8 @@ config rule_provider
+@@ -359,9 +359,8 @@ config rule_provider
  	option url 'https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/mrs_geosite_cn.mrs'
  	option file_format 'mrs'
  	option behavior 'domain'
