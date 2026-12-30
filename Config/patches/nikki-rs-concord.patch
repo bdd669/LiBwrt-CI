@@ -561,7 +561,7 @@ index fdae483..61736ed 100644
  			return result;
  		}
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..313fb3b 100644
+index 125b49a..b6d6c0d 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -569,7 +569,7 @@ index 125b49a..313fb3b 100644
  PKG_NAME:=nikki-rs
  PKG_VERSION:=1.0.9
 -PKG_RELEASE:=1
-+PKG_RELEASE:=6
++PKG_RELEASE:=7
  
  PKG_LICENSE:=GPL3.0+
  PKG_MAINTAINER:=Joseph Mory <morytyann@gmail.com>
@@ -593,17 +593,16 @@ index 125b49a..313fb3b 100644
  	$(INSTALL_DIR) $(1)/etc/nikki-rs/run
  	$(INSTALL_DIR) $(1)/etc/nikki-rs/run/providers
  	$(INSTALL_DIR) $(1)/etc/nikki-rs/run/providers/rule
-@@ -55,6 +56,9 @@ define Package/nikki-rs/install
+@@ -55,6 +56,8 @@ define Package/nikki-rs/install
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/include.sh $(1)/etc/nikki-rs/scripts/include.sh
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/firewall_include.sh $(1)/etc/nikki-rs/scripts/firewall_include.sh
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/debug.sh $(1)/etc/nikki-rs/scripts/debug.sh
-+	$(INSTALL_BIN) $(CURDIR)/files/scripts/supervise.sh $(1)/etc/nikki-rs/scripts/supervise.sh
 +	$(INSTALL_BIN) $(CURDIR)/files/scripts/update-cn-ip.sh $(1)/etc/nikki-rs/scripts/update-cn-ip.sh
 +	$(INSTALL_BIN) $(CURDIR)/files/scripts/update-zashboard.sh $(1)/etc/nikki-rs/scripts/update-zashboard.sh
  
  	$(INSTALL_DATA) $(CURDIR)/files/dns/black_filter $(1)/etc/nikki-rs/dns/black_filter
  	$(INSTALL_DATA) $(CURDIR)/files/dns/fake_ip_filter $(1)/etc/nikki-rs/dns/fake_ip_filter
-@@ -76,7 +80,6 @@ define Package/nikki-rs/install
+@@ -76,7 +79,6 @@ define Package/nikki-rs/install
  	$(INSTALL_DIR) $(1)/etc/uci-defaults
  	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/firewall.sh $(1)/etc/uci-defaults/99_firewall_nikki-rs
  	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/init.sh $(1)/etc/uci-defaults/99_init_nikki-rs
@@ -945,7 +944,7 @@ index 9392b81..94a8a8c 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..b2e5d5c 100644
+index 86a53c7..567a0f8 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -967,6 +966,18 @@ index 86a53c7..b2e5d5c 100644
  extra_command 'clear_logs' 'Clear logs if size exceeds the limit'
  
  boot_func() {
+@@ -98,9 +101,9 @@ mixin_profile() (
+ 		yq -M -i 'del(.ecmp)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
+ 	fi
+ 	if [ "$ui_internal" = 1 ]; then
+-		yq -M -i 'del(.external-ui) | del(.external-ui-name) | del(.external-ui-url)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
++		yq -M -i 'del(.external-ui) | del(.external-ui-name)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
+ 	fi
+-	yq -M -i 'del(.ebpf)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
++	yq -M -i 'del(.ebpf) | del(.external-ui-url)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
+ 
+ 	local mixin_rule_provider; config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
+ 	if [ "$mixin_rule_provider" = 1 ]; then
 @@ -113,7 +116,7 @@ mixin_profile() (
  	else
  		set -- "$RUN_PROFILE_PATH" "$mixin_tmpdir/mixin.yaml"
@@ -1205,7 +1216,7 @@ index 86a53c7..b2e5d5c 100644
  				log "Profile" "Check failed."
  				log "Profile" "TUN should be defined."
  				log "App" "Exit."
-@@ -322,39 +411,46 @@ start_service() {
+@@ -322,39 +411,45 @@ start_service() {
  	elif [ "$core_only" = 0 ] && [ "$ebpf_enabled" = 1 ]; then
  		log "Profile" "Checking eBPF..."
  		if yq -M -e '(has("ebpf") and (.ebpf | .enable)) | not' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
@@ -1239,29 +1250,30 @@ index 86a53c7..b2e5d5c 100644
  	fi
 +	rm -f "$prev_profile_backup"
  	cleanup_ecmp_backup
+-	# start core
 +	# 将规则集复制到 tmpfs CORE_HOME_DIR/providers/rule（Concord 禁止规则集越界或跨软链，且避免运行期写 NAND）
 +	mkdir -p "$CORE_HOME_DIR/providers/rule" "$CORE_HOME_DIR/providers/proxy" 2>/dev/null
 +	if [ -d "$RULE_PROVIDERS_DIR" ]; then
 +		cp -f "$RULE_PROVIDERS_DIR"/* "$CORE_HOME_DIR/providers/rule/" 2>/dev/null || true
 +	fi
-+	wc -l < "$CORE_LOG_PATH" 2>/dev/null | tr -d ' ' > "$TEMP_DIR/core-log-offset"
 +	echo "=== start $(date "+%Y-%m-%d %H:%M:%S") ===" >> "$CORE_LOG_PATH" 2>/dev/null || true
- 	# start core
++	# start core（原生 procd respawn 3600 5 5；内联极简包装确保异常退出或达 respawn 上限时也能执行 failopen_cleanup）
  	log "Core" "Start."
  	procd_open_instance nikki-rs
  
 -	procd_set_param command /bin/sh -c "exec $PROG -d $RUN_DIR >> $CORE_LOG_PATH 2>&1"
-+	procd_set_param command /bin/sh /etc/nikki-rs/scripts/supervise.sh
++	procd_set_param command /bin/sh -c 'trap "kill -TERM \$pid 2>/dev/null; wait \$pid 2>/dev/null; exit 0" TERM INT; trap "kill -HUP \$pid 2>/dev/null" HUP; "$1" run -d "$2" -c "$3" >> "$4" 2>&1 & pid=$!; wait "$pid"; rc=$?; [ "$rc" -ne 0 ] && { . /etc/nikki-rs/scripts/include.sh; logger -t nikki-rs "concord exited rc=$rc, running failopen_cleanup" 2>/dev/null || true; failopen_cleanup; }; exit "$rc"' -- "$PROG" "$CORE_HOME_DIR" "$RUN_PROFILE_PATH" "$CORE_LOG_PATH"
  	procd_set_param file "$RUN_PROFILE_PATH"
++	procd_set_param respawn 3600 5 5
  	if [ "$fast_reload" = 1 ]; then
  		procd_set_param reload_signal HUP
  	fi
- 	procd_set_param pidfile "$PID_FILE_PATH"
+-	procd_set_param pidfile "$PID_FILE_PATH"
 -	procd_set_param respawn
  
  	procd_append_param limits nproc="${rlimit_nproc_soft} ${rlimit_nproc_hard}"
  	procd_append_param limits as="${rlimit_address_space_soft:-unlimited} ${rlimit_address_space_hard:-unlimited}"
-@@ -363,25 +459,45 @@ start_service() {
+@@ -363,26 +458,6 @@ start_service() {
  	procd_append_param limits nofile="${rlimit_nofile_soft} ${rlimit_nofile_hard}"
  
  	procd_close_instance
@@ -1277,78 +1289,34 @@ index 86a53c7..b2e5d5c 100644
 -		log "App" "Set log scheduled clear."
 -		echo "$log_scheduled_clear_cron /etc/init.d/nikki-rs clear_logs #nikki-rs log scheduled clear" >> "/etc/crontabs/root"
 -	fi
-+	# cron（仅在有定时任务开启或存在旧 #nikki-rs 条目时才触碰 crontab 与 reload cron，避免无任务时常驻 crond）
- 	local mixin_rule_provider rule_provider_scheduled_update rule_provider_scheduled_update_cron
- 	config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
- 	config_get_bool rule_provider_scheduled_update "mixin" "rule_provider_scheduled_update" 0
+-	local mixin_rule_provider rule_provider_scheduled_update rule_provider_scheduled_update_cron
+-	config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
+-	config_get_bool rule_provider_scheduled_update "mixin" "rule_provider_scheduled_update" 0
 -	config_get rule_provider_scheduled_update_cron "mixin" "rule_provider_scheduled_update_cron" "0 3 * * *"
 -	if [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; then
 -		log "App" "Set scheduled update for rule providers."
 -		echo "$rule_provider_scheduled_update_cron /etc/init.d/nikki-rs update_rule_provider #nikki-rs rule_provider scheduled update" >> "/etc/crontabs/root"
-+	config_get rule_provider_scheduled_update_cron "mixin" "rule_provider_scheduled_update_cron" "0 3 * * 0"
-+	local cn_ip_scheduled_update cn_ip_scheduled_update_cron
-+	config_get_bool cn_ip_scheduled_update "proxy" "china_mainland_ip_scheduled_update" 0
-+	config_get cn_ip_scheduled_update_cron "proxy" "china_mainland_ip_scheduled_update_cron" "0 4 * * 0"
-+	local had_cron=0 need_cron=0
-+	if [ -f "/etc/crontabs/root" ] && grep -q '#nikki-rs' "/etc/crontabs/root" 2>/dev/null; then
-+		had_cron=1
-+	fi
-+	if { [ "$scheduled_restart" = 1 ] && [ -n "$scheduled_restart_cron" ]; } || \
-+	   { [ "$log_scheduled_clear" = 1 ] && [ -n "$log_scheduled_clear_cron" ]; } || \
-+	   { [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; } || \
-+	   { [ "$cn_ip_scheduled_update" = 1 ] && [ -n "$cn_ip_scheduled_update_cron" ]; }; then
-+		need_cron=1
-+	fi
-+	if [ "$had_cron" = 1 ] || [ "$need_cron" = 1 ]; then
-+		mkdir -p "/etc/crontabs"
-+		touch "/etc/crontabs/root"
-+		sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
-+		if [ "$scheduled_restart" = 1 ] && [ -n "$scheduled_restart_cron" ]; then
-+			log "App" "Set scheduled restart."
-+			echo "$scheduled_restart_cron /etc/init.d/nikki-rs restart #nikki-rs scheduled restart" >> "/etc/crontabs/root"
-+		fi
-+		if [ "$log_scheduled_clear" = 1 ] && [ -n "$log_scheduled_clear_cron" ]; then
-+			log "App" "Set log scheduled clear."
-+			echo "$log_scheduled_clear_cron /etc/init.d/nikki-rs clear_logs #nikki-rs log scheduled clear" >> "/etc/crontabs/root"
-+		fi
-+		if [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; then
-+			log "App" "Set scheduled update for rule providers."
-+			echo "$rule_provider_scheduled_update_cron /etc/init.d/nikki-rs update_rule_provider #nikki-rs rule_provider scheduled update" >> "/etc/crontabs/root"
-+		fi
-+		if [ "$cn_ip_scheduled_update" = 1 ] && [ -n "$cn_ip_scheduled_update_cron" ]; then
-+			log "App" "Set scheduled update for China Mainland IP."
-+			echo "$cn_ip_scheduled_update_cron /etc/init.d/nikki-rs update_cn_ip #nikki-rs china_mainland_ip scheduled update" >> "/etc/crontabs/root"
-+		fi
-+		/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
- 	fi
+-	fi
  	# set started flag
  	touch "$STARTED_FLAG_PATH"
-@@ -500,6 +616,24 @@ service_started() {
+ }
+@@ -500,6 +575,15 @@ service_started() {
  				fi
  			fi
  		fi
-+		# 防止 Concord 运行期 apply 拒载回退内置拒绝配置时仍强行下发劫持导致全网断联
-+		local core_wait=0 core_offset=0
-+		[ -f "$TEMP_DIR/core-log-offset" ] && core_offset=$(cat "$TEMP_DIR/core-log-offset" 2>/dev/null)
-+		[ -n "$core_offset" ] || core_offset=0
-+		while [ "$core_wait" -lt 2 ]; do
-+			if tail -n "+$((core_offset + 1))" "$CORE_LOG_PATH" 2>/dev/null | grep -q 'config apply failed'; then
-+				log "Core" "Concord rejected config at runtime (config apply failed), aborting hijack to stay in direct mode."
-+				logger -t nikki-rs "config apply failed at runtime, proxy aborted (direct mode)" 2>/dev/null || true
-+				{
-+					echo "[$(date "+%Y-%m-%d %H:%M:%S")] runtime config apply failed, hijack aborted"
-+					tail -n "+$((core_offset + 1))" "$CORE_LOG_PATH" 2>/dev/null | tail -n 20
-+				} >> "$LIFECYCLE_LOG_PATH" 2>/dev/null
-+				failopen_cleanup
-+				return 1
-+			fi
-+			sleep 1
-+			core_wait=$((core_wait + 1))
-+		done
++		# 防止 Concord 运行期 apply 拒载回退内置拒绝配置时仍强行下发劫持导致全网断联（无需 core-log-offset 文件）
++		sleep 1
++		if awk '/^=== start /{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}' "$CORE_LOG_PATH" 2>/dev/null | grep -q 'config apply failed'; then
++			log "Core" "Concord rejected config at runtime (config apply failed), aborting hijack to stay in direct mode."
++			logger -t nikki-rs "config apply failed at runtime, proxy aborted (direct mode)" 2>/dev/null || true
++			lifecycle_log "runtime config apply failed, hijack aborted"
++			failopen_cleanup
++			return 1
++		fi
  		# ip route and rule
  		if [ "$tproxy_enable" = 1 ]; then
  			if [ "$ipv4_proxy" = 1 ]; then
-@@ -528,24 +662,44 @@ service_started() {
+@@ -528,23 +612,44 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -1361,9 +1329,11 @@ index 86a53c7..b2e5d5c 100644
 +		fi
  		# check hijack
  		if nft list tables | grep -q nikki-rs; then
++			rm -f "$TEMP_DIR/reloading.flag" > /dev/null 2>&1
  			log "Proxy" "Hijack successful."
 +			lifecycle_log "started"
  		else
++			rm -f "$TEMP_DIR/reloading.flag" > /dev/null 2>&1
 +			failopen_cleanup
  			log "Proxy" "Hijack failed."
  			log "App" "Exit."
@@ -1392,11 +1362,9 @@ index 86a53c7..b2e5d5c 100644
 +	touch "$TEMP_DIR/reloading.flag"
 +	cleanup 1
  	start
-+	rm -f "$TEMP_DIR/reloading.flag"
  }
  
- service_triggers() {
-@@ -553,53 +707,23 @@ service_triggers() {
+@@ -553,53 +658,23 @@ service_triggers() {
  }
  
  cleanup() {
@@ -1456,21 +1424,16 @@ index 86a53c7..b2e5d5c 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-@@ -608,8 +732,11 @@ cleanup() {
+@@ -608,8 +683,6 @@ cleanup() {
  	if rm "$BRIDGE_NF_CALL_IP6TABLES_FLAG_PATH" > /dev/null 2>&1; then
  		sysctl -q -w net.bridge.bridge-nf-call-ip6tables=1
  	fi
 -	# delete cron
 -	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
-+	# delete cron（仅在确实存在 #nikki-rs 条目时才触碰 cron，避免拉起无关服务）
-+	if [ -f "/etc/crontabs/root" ] && grep -q '#nikki-rs' "/etc/crontabs/root" 2>/dev/null; then
-+		sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
-+		/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
-+	fi
  }
  
  clear_logs() {
-@@ -880,80 +1007,22 @@ update_rule_provider() {
+@@ -880,80 +953,22 @@ update_rule_provider() {
  	uci_commit "nikki-rs"
  }
  
@@ -1640,83 +1603,6 @@ index 2675380..d1fb8b1 100644
 +	cleanup_hijack_rules
 +	rm -f "$STARTED_FLAG_PATH" > /dev/null 2>&1
 +}
-diff --git a/nikki-rs/files/scripts/supervise.sh b/nikki-rs/files/scripts/supervise.sh
-new file mode 100755
-index 0000000..a32bcfe
---- /dev/null
-+++ b/nikki-rs/files/scripts/supervise.sh
-@@ -0,0 +1,71 @@
-+#!/bin/sh
-+# 最小核心守护：采用单调时间（/proc/uptime）记录崩溃，60 秒内 3 次异常退出则熔断恢复直连（exit 1）；
-+# 收到 TERM/INT 时先等子进程退出再清理自有劫持规则（exit 0，日志区分手动停止）；不动 dnsmasq。
-+. /etc/nikki-rs/scripts/include.sh
-+
-+PROG="${PROG:-/usr/bin/concord}"
-+CRASH_FILE="$TEMP_DIR/core-crashes"
-+
-+mkdir -p "$TEMP_DIR" 2>/dev/null
-+: > "$CRASH_FILE"
-+
-+monotonic_now() {
-+	awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0
-+}
-+
-+stopping=0
-+child=""
-+stop_supervisor() {
-+	stopping=1
-+	if [ -n "$child" ]; then
-+		kill -TERM "$child" 2>/dev/null || true
-+		local waited=0
-+		while kill -0 "$child" 2>/dev/null && [ "$waited" -lt 5 ]; do
-+			sleep 1
-+			waited=$((waited + 1))
-+		done
-+		if kill -0 "$child" 2>/dev/null; then
-+			kill -KILL "$child" 2>/dev/null || true
-+		fi
-+		wait "$child" 2>/dev/null || true
-+		child=""
-+	fi
-+	log "Core" "manual stop (TERM/INT): core exited, cleaning up hijack rules"
-+	logger -t nikki-rs "manual stop (TERM/INT): proxy stopped cleanly" 2>/dev/null || true
-+	failopen_cleanup
-+	exit 0
-+}
-+reload_core() {
-+	if [ -n "$child" ] && kill -0 "$child" 2>/dev/null; then
-+		kill -HUP "$child" 2>/dev/null || true
-+	fi
-+}
-+trap stop_supervisor TERM INT
-+trap reload_core HUP
-+
-+while :; do
-+	mkdir -p "$CORE_HOME_DIR" 2>/dev/null
-+	"$PROG" run -d "$CORE_HOME_DIR" -c "$RUN_PROFILE_PATH" >> "$CORE_LOG_PATH" 2>&1 &
-+	child=$!
-+	wait "$child"
-+	rc=$?
-+	child=""
-+	[ "$stopping" = 1 ] && exit 0
-+	now=$(monotonic_now)
-+	awk -v now="$now" '$1 >= now - 60 && $1 <= now' "$CRASH_FILE" 2>/dev/null > "${CRASH_FILE}.tmp"
-+	mv -f "${CRASH_FILE}.tmp" "$CRASH_FILE" 2>/dev/null
-+	echo "$now" >> "$CRASH_FILE"
-+	count=$(wc -l < "$CRASH_FILE" 2>/dev/null | tr -d ' ')
-+	log "Core" "core exited unexpectedly rc=$rc monotonic=${now}s crashes_in_60s=${count:-0}"
-+	if [ "${count:-0}" -ge 3 ]; then
-+		log "Core" "circuit breaker tripped (3 crashes in 60s), proxy stopped (direct mode)"
-+		logger -t nikki-rs "circuit breaker tripped (3 crashes in 60s), proxy stopped (direct mode)" 2>/dev/null || true
-+		{
-+			echo "[$(date "+%Y-%m-%d %H:%M:%S")] circuit breaker tripped (3 crashes in 60s, last rc=$rc)"
-+			tail -n 20 "$CORE_LOG_PATH" 2>/dev/null || true
-+		} >> "$LIFECYCLE_LOG_PATH" 2>/dev/null
-+		failopen_cleanup
-+		exit 1
-+	fi
-+	sleep 1
-+done
 diff --git a/nikki-rs/files/scripts/update-cn-ip.sh b/nikki-rs/files/scripts/update-cn-ip.sh
 new file mode 100755
 index 0000000..bace537

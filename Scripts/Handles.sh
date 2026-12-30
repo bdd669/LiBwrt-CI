@@ -43,9 +43,13 @@ if ! grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.i
 	fi
 fi
 grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: Nikki RS init PROG 未切换为 concord" >&2; exit 1; }
-grep -q 'run -d "$CORE_HOME_DIR" -c "$RUN_PROFILE_PATH"' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: Concord supervisor 未使用 tmpfs CORE_HOME_DIR" >&2; exit 1; }
-grep -q 'trap reload_core HUP' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: supervisor 未捕获 HUP 转发重载" >&2; exit 1; }
-grep -q '/proc/uptime' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: supervisor 未使用 /proc/uptime 单调时间" >&2; exit 1; }
+grep -q 'procd_set_param respawn 3600 5 5' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: nikki-rs 未使用原生 procd respawn 3600 5 5" >&2; exit 1; }
+grep -q 'failopen_cleanup' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: nikki-rs 缺少异常退出 failopen_cleanup" >&2; exit 1; }
+[ ! -e "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" ] || { echo "ERROR: 不应保留外部 supervise.sh" >&2; exit 1; }
+! grep -q 'core-log-offset' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: 不应保留 core-log-offset" >&2; exit 1; }
+! grep -q '/etc/crontabs/root' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: nikki-rs.init 不应再读写 crontab" >&2; exit 1; }
+grep -q 'del(.ebpf) | del(.external-ui-url)' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: 缺少无条件清理 external-ui-url" >&2; exit 1; }
+grep -q 'reloading.flag' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: 缺少 reload 与 stop 区分标记 reloading.flag" >&2; exit 1; }
 grep -q '+concord' "$NIKKI_RS_DIR/nikki-rs/Makefile" || { echo "ERROR: nikki-rs 依赖未切换为 concord" >&2; exit 1; }
 grep -q 'cleanup_hijack_rules' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: hijack 失败清理逻辑缺失" >&2; exit 1; }
 grep -q 'proxy-server-nameserver' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: DNS 兜底校验缺失" >&2; exit 1; }

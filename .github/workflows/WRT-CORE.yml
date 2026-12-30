@@ -312,6 +312,7 @@ NOPROXY_EOF
             make toolchain/install -j$(nproc)
           fi
           make package/feeds/luci/luci-base/host/compile -j$(nproc) V=s
+          make -r -C package/concord TOPDIR="$PWD" compile V=s
           make -r -C package/OpenWrt-nikki-rs/nikki-rs TOPDIR="$PWD" compile V=s
           make -r -C package/OpenWrt-nikki-rs/luci-app-nikki-rs TOPDIR="$PWD" compile V=s
 
@@ -361,10 +362,10 @@ NOPROXY_EOF
           cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-v"$WRT_VER".txt
 
           if [[ "$WRT_TEST" != 'true' && "$WRT_PACKAGES_ONLY" == 'true' ]]; then
-            find ./bin/packages/ -type f \( -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) -exec cp -f {} ./upload/ \;
+            find ./bin/packages/ -type f \( -name '*concord*.apk' -o -name '*concord*.ipk' -o -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) -exec cp -f {} ./upload/ \;
             ls -la ./upload/
-            PKG_COUNT=$(find ./upload/ -maxdepth 1 -type f \( -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) | wc -l)
-            [ "$PKG_COUNT" -ge 2 ] || { echo "ERROR: 仅找到 $PKG_COUNT 个 nikki-rs 包，预期至少 2 个（nikki-rs + luci-app-nikki-rs）" >&2; exit 1; }
+            PKG_COUNT=$(find ./upload/ -maxdepth 1 -type f \( -name '*concord*.apk' -o -name '*concord*.ipk' -o -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) | wc -l)
+            [ "$PKG_COUNT" -ge 3 ] || { echo "ERROR: 仅找到 $PKG_COUNT 个代理插件包，预期至少 3 个（concord + nikki-rs + luci-app-nikki-rs）" >&2; exit 1; }
           elif [[ "$WRT_TEST" != 'true' ]]; then
             echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
             echo "WRT_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^luci-(app|theme)[^ ]*' {} \; | tr '\n' ' ')" >> $GITHUB_ENV

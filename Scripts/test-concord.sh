@@ -110,9 +110,9 @@ done
 PATCH="$ROOT/Config/patches/nikki-rs-concord.patch"
 grep -q 'PROG="/usr/bin/concord"' "$PATCH"
 grep -q 'concord --version' "$PATCH"
-grep -q '/proc/uptime' "$PATCH"
-grep -q 'manual stop (TERM/INT)' "$PATCH"
-grep -q 'circuit breaker tripped' "$PATCH"
+grep -q 'procd_set_param respawn 3600 5 5' "$PATCH"
+grep -q 'failopen_cleanup' "$PATCH"
+grep -q 'reloading.flag' "$PATCH"
 grep -q 'dns_respect_rules' "$PATCH"
 grep -q 'https://dns.alidns.com/dns-query' "$PATCH"
 grep -q 'update-cn-ip.sh' "$PATCH"
@@ -229,7 +229,6 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	# 校验脚本与 JSON 语法
 	sh -n "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	sh -n "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/include.sh"
-	sh -n "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
 	sh -n "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/update-cn-ip.sh"
 	sh -n "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/update-zashboard.sh"
 	jq empty "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/luci/menu.d/luci-app-nikki-rs.json"
@@ -240,9 +239,14 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 			node --check "$jf"
 		done
 	fi
-	# 校验无 procd respawn、无 dnsmasq 触碰、无 clash-rs 页面文案残留、ucode 无 (?: 非捕获分组
-	! grep -q 'procd_set_param respawn' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
-	! grep -q 'dnsmasq' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
+	# 校验原生 procd 托管、无外部 supervise.sh、无 core-log-offset、无 cron 逻辑、无 clash-rs 文案残留
+	[ ! -e "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh" ]
+	! grep -q 'supervise\.sh' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
+	grep -q 'procd_set_param respawn 3600 5 5' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	! grep -q 'core-log-offset' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	! grep -q '/etc/crontabs/root' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'del(.ebpf) | del(.external-ui-url)' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	! grep -q "config\['external-ui-url'\]" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po"
 	# P0/P1/P2 防回归：独立 routing-mark 7894 (0x1ed6)、未启用 rule_provider 过滤、大陆绕过联动、清 unknown key、tmpfs 状态与日志留证
@@ -259,8 +263,7 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	! grep -q "config\['tun'\]\['enable-tcp'\]" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
 	! grep -q "config\['dns'\]\['black-filter'\]" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
 	grep -q 'CORE_HOME_DIR="/tmp/nikki-rs-core"' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/include.sh"
-	grep -q 'trap reload_core HUP' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
-	grep -q 'LIFECYCLE_LOG_PATH' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
+	grep -q 'LIFECYCLE_LOG_PATH' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/include.sh"
 	grep -q 'config apply failed' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'with(select(.dns2 == null); del(.dns2))' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'with(select(.ecmp == null); del(.ecmp))' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
@@ -274,9 +277,9 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	! grep -q '"luci.nikki-rs": \[ "\*" \]' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/acl.d/luci-app-nikki-rs.json"
 	grep -q 'acquire_lock' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'cleanup 1' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'reloading.flag' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'log "App" "Stopped."' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q '=== start ' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
-	grep -q 'had_cron=0 need_cron=0' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'isLoopback' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js"
 	if grep -rnF '(?:' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode"; then
 		echo "ERROR: ucode 文件中存在 POSIX ERE 不支持的 (?: 非捕获分组" >&2
