@@ -39,6 +39,10 @@ on:
         required: false
         default: false
         type: boolean
+      WRT_PACKAGES_ONLY:
+        required: false
+        default: false
+        type: boolean
 
 # 发布 Release 需要 contents: write；cache-rollover 任务清理旧缓存需要 actions: write
 permissions:
@@ -56,6 +60,7 @@ env:
   WRT_VERSION: ${{inputs.WRT_VERSION}}
   WRT_PACKAGE: ${{inputs.WRT_PACKAGE}}
   WRT_TEST: ${{inputs.WRT_TEST}}
+  WRT_PACKAGES_ONLY: ${{inputs.WRT_PACKAGES_ONLY}}
 
 jobs:
   core:
@@ -254,21 +259,21 @@ jobs:
           ! grep -qi '^CONFIG_PACKAGE_.*turboacc.*=y$' .config || { echo "ERROR: .config 严禁启用 Turbo ACC" >&2; exit 1; }
 
       - name: Prepare Rust Toolchain
-        if: ${{ !inputs.WRT_TEST }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY }}
         run: |
           cd ./wrt/
 
           $GITHUB_WORKSPACE/.github/scripts/prepare-rust.sh
 
       - name: Download Packages
-        if: ${{ !inputs.WRT_TEST }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY }}
         run: |
           cd ./wrt/
 
           make download -j$(nproc)
 
       - name: Compile Firmware
-        if: ${{ !inputs.WRT_TEST }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY }}
         run: |
           cd ./wrt/
 
@@ -276,8 +281,21 @@ jobs:
           make -j$(nproc) BUILD_TIME_LOG="$GITHUB_WORKSPACE/build-reports/parallel.tsv" || \
             make -j1 V=s BUILD_TIME_LOG="$GITHUB_WORKSPACE/build-reports/serial.tsv"
 
+      - name: Compile Proxy Plugin Packages
+        if: ${{ !inputs.WRT_TEST && inputs.WRT_PACKAGES_ONLY }}
+        run: |
+          cd ./wrt/
+
+          if [ "${{ steps.cache-restore.outputs.cache-matched-key }}" = "" ]; then
+            make tools/install -j$(nproc)
+            make toolchain/install -j$(nproc)
+          fi
+          make package/feeds/luci/luci-base/host/compile -j$(nproc) V=s
+          make package/OpenWrt-nikki-rs/nikki-rs/compile -j$(nproc) V=s
+          make package/OpenWrt-nikki-rs/luci-app-nikki-rs/compile -j$(nproc) V=s
+
       - name: Collect Build Reports
-        if: ${{ !inputs.WRT_TEST && always() }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY && always() }}
         continue-on-error: true
         run: |
           cd ./wrt/
@@ -285,7 +303,7 @@ jobs:
           $GITHUB_WORKSPACE/.github/scripts/collect-build-reports.sh
 
       - name: Upload Build Reports
-        if: ${{ !inputs.WRT_TEST && always() }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY && always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -294,7 +312,7 @@ jobs:
           retention-days: 7
 
       - name: Save Build Cache
-        if: ${{ !inputs.WRT_TEST && success() && steps.cache-restore.outputs.cache-hit != 'true' }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY && success() && steps.cache-restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@3edfce9056124e459a23f683a21433670d47daca
         with:
           key: ${{env.WRT_CACHE_KEY}}
@@ -321,7 +339,12 @@ jobs:
 
           cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-v"$WRT_VER".txt
 
-          if [[ "$WRT_TEST" != 'true' ]]; then
+          if [[ "$WRT_TEST" != 'true' && "$WRT_PACKAGES_ONLY" == 'true' ]]; then
+            find ./bin/packages/ -type f \( -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) -exec cp -f {} ./upload/ \;
+            ls -la ./upload/
+            PKG_COUNT=$(find ./upload/ -maxdepth 1 -type f \( -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) | wc -l)
+            [ "$PKG_COUNT" -ge 2 ] || { echo "ERROR: 仅找到 $PKG_COUNT 个 nikki-rs 包，预期至少 2 个（nikki-rs + luci-app-nikki-rs）" >&2; exit 1; }
+          elif [[ "$WRT_TEST" != 'true' ]]; then
             echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
             echo "WRT_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^luci-(app|theme)[^ ]*' {} \; | tr '\n' ' ')" >> $GITHUB_ENV
 
@@ -347,7 +370,7 @@ jobs:
           )
 
       - name: Generate Release Notes
-        if: ${{ !inputs.WRT_TEST }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY }}
         run: |
           cd ./wrt/
           cat > ./RELEASE_BODY.md <<EOF
@@ -390,8 +413,16 @@ jobs:
           path: ./wrt/upload/
           retention-days: 7
 
+      - name: Upload Proxy Plugin Packages Artifact
+        if: ${{ !inputs.WRT_TEST && inputs.WRT_PACKAGES_ONLY }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nikki-rs-packages-v${{env.WRT_VER}}-${{github.run_number}}-${{github.run_attempt}}
+          path: ./wrt/upload/
+          retention-days: 14
+
       - name: Release Firmware
-        if: ${{ !inputs.WRT_TEST }}
+        if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY }}
         uses: softprops/action-gh-release@68548d16fef1848a358cdd0ebde4a2d4e623b261
         with:
           tag_name: ${{env.WRT_TAG}}
@@ -402,7 +433,7 @@ jobs:
   cache-rollover:
     name: Roll cache generations
     needs: core
-    if: ${{ !inputs.WRT_TEST && needs.core.result == 'success' }}
+    if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY && needs.core.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

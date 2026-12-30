@@ -1,3 +1,15 @@
+diff --git a/luci-app-nikki-rs/Makefile b/luci-app-nikki-rs/Makefile
+index d72b9c7..ab5b6c5 100644
+--- a/luci-app-nikki-rs/Makefile
++++ b/luci-app-nikki-rs/Makefile
+@@ -1,6 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_VERSION:=1.0.9
++PKG_RELEASE:=2
+ 
+ LUCI_TITLE:=LuCI Support for nikki-rs
+ LUCI_DEPENDS:=+luci-base +nikki-rs
 diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js b/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js
 index 588049d..6af3852 100644
 --- a/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js
@@ -109,7 +121,7 @@ index c494142..a25c7c7 100644
          s = m.section(form.NamedSection, 'config', 'config', _('App Config'));
  
 diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
-index 88caeb6..cfe7eb4 100644
+index 88caeb6..362835b 100644
 --- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
 +++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
 @@ -733,24 +733,23 @@ return view.extend({
@@ -144,25 +156,30 @@ index 88caeb6..cfe7eb4 100644
          o.depends('ui_internal', '0');
  
          o = s.taboption('external_control', form.Value, 'api_listen', _('API Listen'));
-@@ -1350,7 +1349,7 @@ return view.extend({
+@@ -1350,7 +1349,6 @@ return view.extend({
          so.value('clash');
          so.value('clash.meta');
          so.value('mihomo');
 -        so.value('clash-rs');
-+        so.value('concord');
  
          so = o.subsection.option(form.Value, 'file_size_limit', _('File Size Limit'));
          so.datatype = 'uinteger';
 diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js
-index ed4218b..05a8f26 100644
+index ed4218b..105e152 100644
 --- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js
 +++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js
-@@ -79,7 +79,7 @@ return view.extend({
+@@ -73,13 +73,12 @@ return view.extend({
+         o.rmempty = false;
+ 
+         o = s.option(form.Value, 'user_agent', _('User Agent'));
+-        o.default = 'clash';
++        o.default = 'clash.meta';
+         o.modalonly = true;
+         o.rmempty = false;
          o.value('clash');
          o.value('clash.meta');
          o.value('mihomo');
 -        o.value('clash-rs');
-+        o.value('concord');
  
          o = s.option(form.ListValue, 'prefer', _('Prefer'));
          o.default = 'remote';
@@ -399,9 +416,18 @@ index fdae483..88d12e0 100644
  		args: { method: 'method', path: 'path', query: 'query', body: 'body' },
  		call: function(req) {
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..ac0c66f 100644
+index 125b49a..d81d57e 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=nikki-rs
+ PKG_VERSION:=1.0.9
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_LICENSE:=GPL3.0+
+ PKG_MAINTAINER:=Joseph Mory <morytyann@gmail.com>
 @@ -12,9 +12,9 @@ include $(INCLUDE_DIR)/package.mk
  define Package/nikki-rs
    SECTION:=net
@@ -441,10 +467,10 @@ index 125b49a..ac0c66f 100644
  	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
  	$(INSTALL_DATA) $(CURDIR)/files/nikki-rs.upgrade $(1)/lib/upgrade/keep.d/nikki-rs
 diff --git a/nikki-rs/files/default.yaml b/nikki-rs/files/default.yaml
-index 29bf796..b54fc05 100644
+index 29bf796..2ba107a 100644
 --- a/nikki-rs/files/default.yaml
 +++ b/nikki-rs/files/default.yaml
-@@ -5,12 +5,12 @@ mode: Rule
+@@ -5,10 +5,10 @@ mode: Rule
  log-level: error 
  ipv6: true
  quic: true
@@ -455,11 +481,8 @@ index 29bf796..b54fc05 100644
 -secret: "123456"
 +secret: ""
  find-process-mode: "off"
--routing-mark: 7894
-+routing-mark: 130
+ routing-mark: 7894
  dns:
-   enable: true
-   listen: "[::]:1053"
 diff --git a/nikki-rs/files/mixin.yaml b/nikki-rs/files/mixin.yaml
 index b569844..d796043 100644
 --- a/nikki-rs/files/mixin.yaml
@@ -476,7 +499,7 @@ index b569844..d796043 100644
  # For example:
  #
 diff --git a/nikki-rs/files/nikki-rs.conf b/nikki-rs/files/nikki-rs.conf
-index 9392b81..f845368 100644
+index 9392b81..3fe1167 100644
 --- a/nikki-rs/files/nikki-rs.conf
 +++ b/nikki-rs/files/nikki-rs.conf
 @@ -8,7 +8,7 @@ config config 'config'
@@ -488,15 +511,17 @@ index 9392b81..f845368 100644
  	option core_only '0'
  
  config procd 'procd'
-@@ -23,7 +23,7 @@ config core 'core'
+@@ -23,8 +23,8 @@ config core 'core'
  
  config subscription 'subscription'
  	option name 'default'
 -	option url 'http://example.com/default.yaml'
+-	option user_agent 'clash'
 +	option url ''
- 	option user_agent 'clash'
++	option user_agent 'clash.meta'
  	option prefer 'remote'
  	option success '0'
+ 
 @@ -33,7 +33,10 @@ config mixin 'mixin'
  	option mode 'rule'
  	option match_process 'off'
@@ -1972,7 +1997,7 @@ index 02a8ad4..0000000
 -
 -
 diff --git a/nikki-rs/files/ucode/hijack.ut b/nikki-rs/files/ucode/hijack.ut
-index 6458f1a..2f0c707 100644
+index 6458f1a..9df3b10 100644
 --- a/nikki-rs/files/ucode/hijack.ut
 +++ b/nikki-rs/files/ucode/hijack.ut
 @@ -159,6 +159,33 @@
@@ -2013,12 +2038,12 @@ index 6458f1a..2f0c707 100644
  	const tun_fw_mark = uci.get('nikki-rs', 'routing', 'tun_fw_mark') ?? '0x83';
  	const tun_fw_mask = uci.get('nikki-rs', 'routing', 'tun_fw_mask') ?? '0xFF';
  	const tun_fw_umask = fw4.hex(~tun_fw_mask & 0xFFFFFFFF);
-+	// routing-mark 与 UCI tproxy_fw_mark 共用同一数值：自动加入放行列表，避免 Concord 自身回环
++	// routing-mark 7894 (0x1ed6) 与 tproxy_fw_mark 0x82 分离：仅放行核心自身 0x1ed6，避免与表 82 撞号自环
 +	let routing_mark_bypass = false;
 +	for (let fwmark in bypass_fwmark) {
-+		if (fwmark.mark == tproxy_fw_mark && fwmark.mask == tproxy_fw_mask) routing_mark_bypass = true;
++		if (fwmark.mark == '0x1ed6' && fwmark.mask == '0xFFFFFFFF') routing_mark_bypass = true;
 +	}
-+	if (!routing_mark_bypass) push(bypass_fwmark, { mark: tproxy_fw_mark, mask: tproxy_fw_mask });
++	if (!routing_mark_bypass) push(bypass_fwmark, { mark: '0x1ed6', mask: '0xFFFFFFFF' });
  
  	// Reserve only the upper 16 ct mark bits; never copy them into packet marks.
  	// Keep the generation outside the service run directory so reload/cleanup
@@ -2099,34 +2124,10 @@ index 6458f1a..2f0c707 100644
  		ct direction reply counter return
  		fib daddr type { local, broadcast, anycast, multicast } counter return
 diff --git a/nikki-rs/files/ucode/mixin.uc b/nikki-rs/files/ucode/mixin.uc
-index f9043a0..19463a8 100644
+index f9043a0..b0091cc 100644
 --- a/nikki-rs/files/ucode/mixin.uc
 +++ b/nikki-rs/files/ucode/mixin.uc
-@@ -12,6 +12,23 @@ const ubus = connect();
- 
- const config = {};
- 
-+// 解析 UCI 十六进制/十进制 mark（0x82 → 130）
-+function parse_mark(v, def) {
-+	if (v == null) return def;
-+	let s = lc(trim(v));
-+	if (s == '') return def;
-+	let base = 10;
-+	if (substr(s, 0, 2) == '0x') { s = substr(s, 2); base = 16; }
-+	if (s == '') return def;
-+	let n = 0;
-+	for (let i = 0; i < length(s); i++) {
-+		const d = index('0123456789abcdef', substr(s, i, 1));
-+		if (d < 0 || d >= base) return def;
-+		n = n * base + d;
-+	}
-+	return n;
-+}
-+
- const outbound_interface = uci.get('nikki-rs', 'mixin', 'outbound_interface');
- const outbound_interface_status = ubus.call('network.interface', 'status', { 'interface': outbound_interface });
- const outbound_device = outbound_interface_status?.l3_device ?? outbound_interface_status?.device ?? '';
-@@ -24,12 +41,29 @@ config['ipv6'] = uci_bool(uci.get('nikki-rs', 'mixin', 'ipv6'));
+@@ -24,12 +24,29 @@ config['ipv6'] = uci_bool(uci.get('nikki-rs', 'mixin', 'ipv6'));
  config['quic'] = uci_bool(uci.get('nikki-rs', 'mixin', 'quic'));
  
  if (!uci_bool(uci.get('nikki-rs', 'mixin', 'ui_internal'))) {
@@ -2160,7 +2161,7 @@ index f9043a0..19463a8 100644
  
  config['allow-lan'] = uci_bool(uci.get('nikki-rs', 'mixin', 'allow_lan'));
  config['port'] = uci_int(uci.get('nikki-rs', 'mixin', 'http_port'));
-@@ -199,6 +233,23 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
+@@ -199,6 +216,23 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
  if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameserver'))) {
  	config['dns']['proxy-server-nameserver'] = uci_array(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameservers'));
  }
@@ -2184,12 +2185,35 @@ index f9043a0..19463a8 100644
  if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver_policy'))) {
  	config['dns']['nameserver-policy'] = {};
  	uci.foreach('nikki-rs', 'nameserver_policy', (section) => {
-@@ -414,4 +465,9 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
+@@ -414,4 +448,32 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
  
  }
  
-+// routing-mark 与 UCI routing.tproxy_fw_mark 共用同一数值；nft 放行规则由 hijack.ut 自动同步
-+const routing_mark = parse_mark(uci.get('nikki-rs', 'routing', 'tproxy_fw_mark'), 130);
++// 跳过未启用 rule_provider 对应的 rule-set 引用，避免核心因找不到规则集拒载配置
++const rp_global_on = uci_bool(uci.get('nikki-rs', 'mixin', 'rule_provider'));
++const rp_disabled = {};
++uci.foreach('nikki-rs', 'rule_provider', (section) => {
++	if (!rp_global_on || !uci_bool(section.enabled)) rp_disabled[section.name] = true;
++});
++const filter_active_rulesets = (arr) => {
++	if (type(arr) != 'array') return arr;
++	return filter(arr, (item) => {
++		const m = match(item, /^rule-set:(.+)$/);
++		return !m || !rp_disabled[m[1]];
++	});
++};
++if (config['dns'] != null) {
++	for (let key in [ 'fake-ip-filter', 'black-filter' ]) {
++		if (config['dns'][key] != null) {
++			const vals = filter_active_rulesets(config['dns'][key]);
++			if (length(vals) > 0) config['dns'][key] = vals;
++			else delete config['dns'][key];
++		}
++	}
++}
++
++// routing-mark 使用独立值 7894 (0x1ed6)，避免与 tproxy_fw_mark 0x82 撞号自环
++const routing_mark = 7894;
 +config['routing-mark'] = routing_mark;
 +if (config['dns'] != null) config['dns']['listen-routing-mark'] = routing_mark;
 +

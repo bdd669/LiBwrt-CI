@@ -21,6 +21,11 @@ on:
         default: false
         required: false
         type: boolean
+      PACKAGES_ONLY:
+        description: '仅单编代理插件包（nikki-rs + luci-app-nikki-rs），上传 Artifact，不发 Release'
+        default: false
+        required: false
+        type: boolean
 
 # 发布 Release 需要 contents: write；清理/轮换 Actions 缓存需要 actions: write
 permissions:
@@ -54,3 +59,4 @@ jobs:
       WRT_VERSION: ${{ inputs.VERSION || '1.0' }}
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
       WRT_TEST: ${{ inputs.TEST || false }}
+      WRT_PACKAGES_ONLY: ${{ inputs.PACKAGES_ONLY || false }}

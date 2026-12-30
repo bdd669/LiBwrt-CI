@@ -52,6 +52,13 @@ grep -q 'concord --version' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd
 [ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-cn-ip.sh" ] || { echo "ERROR: 缺少 update-cn-ip.sh" >&2; exit 1; }
 [ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-zashboard.sh" ] || { echo "ERROR: 缺少 update-zashboard.sh" >&2; exit 1; }
 ! grep -q 'clash-rs' "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js" || { echo "ERROR: app.js 仍残留 clash-rs 文案" >&2; exit 1; }
+grep -q 'const routing_mark = 7894' "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" || { echo "ERROR: routing-mark 非独立 7894" >&2; exit 1; }
+! grep -E "config\['routing-mark'\][[:space:]]*=.*tproxy_fw_mark|routing_mark[[:space:]]*=.*tproxy_fw_mark" "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" | grep -v '^[[:space:]]*//' | grep -q . || { echo "ERROR: routing-mark 仍被 tproxy_fw_mark 覆写" >&2; exit 1; }
+grep -q 'filter_active_rulesets' "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" || { echo "ERROR: rule-set 过滤缺失" >&2; exit 1; }
+grep -q "0x1ed6" "$NIKKI_RS_DIR/nikki-rs/files/ucode/hijack.ut" || { echo "ERROR: hijack.ut 缺少独立 routing-mark 0x1ed6 放行" >&2; exit 1; }
+! grep -q "push(bypass_fwmark, { mark: tproxy_fw_mark" "$NIKKI_RS_DIR/nikki-rs/files/ucode/hijack.ut" || { echo "ERROR: hijack.ut 严禁把 tproxy_fw_mark 加入 bypass_fwmark" >&2; exit 1; }
+! grep -q "value('concord')" "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js" || { echo "ERROR: profile.js UA 下拉含 concord" >&2; exit 1; }
+! grep -q "value('concord')" "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js" || { echo "ERROR: mixin.js UA 下拉含 concord" >&2; exit 1; }
 echo "已强校验并应用 Nikki RS Concord 适配补丁: $NIKKI_RS_DIR"
 
 # 2. 替换为 AX6 fork 优化版 nss-zk.qos（去除 tc 不支持的 ECN 传参报错噪音）

@@ -245,9 +245,82 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	! grep -q 'dnsmasq' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po"
+	# P0 防回归：独立 routing-mark 7894 (0x1ed6)、未启用 rule_provider 过滤、UA 去 concord 且默认 clash.meta
+	grep -q '^routing-mark: 7894$' "$CHECK_NIKKI_DIR/nikki-rs/files/default.yaml"
+	grep -q "^[[:space:]]*option user_agent 'clash\.meta'" "$CONF"
+	grep -q 'const routing_mark = 7894;' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	! grep -E "config\['routing-mark'\][[:space:]]*=.*tproxy_fw_mark|routing_mark[[:space:]]*=.*tproxy_fw_mark" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc" | grep -v '^[[:space:]]*//' | grep -q .
+	grep -q 'filter_active_rulesets' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	grep -q "mark: '0x1ed6'" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/hijack.ut"
+	! grep -q "push(bypass_fwmark, { mark: tproxy_fw_mark" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/hijack.ut"
+	! grep -q "value('concord')" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js"
+	! grep -q "value('concord')" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js"
+	grep -q "o.default = 'clash.meta';" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js"
 	if grep -rnF '(?:' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode"; then
 		echo "ERROR: ucode 文件中存在 POSIX ERE 不支持的 (?: 非捕获分组" >&2
 		exit 1
+	fi
+	# P0 Mock 行为校验：验证 mixin.uc 过滤关闭态 rule_provider 且 routing-mark 独立于 tproxy_fw_mark (0x82)
+	if command -v node >/dev/null 2>&1; then
+		node - "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc" <<'NODE_EOF'
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const start = src.indexOf('const rp_global_on');
+const end = src.indexOf('print(trim_all(config));');
+if (start < 0 || end < 0 || end <= start) {
+  console.error('ERROR: 未在 mixin.uc 找到 P0 尾段逻辑');
+  process.exit(1);
+}
+const snippet = src.slice(start, end)
+  .replace(/for\s*\(\s*let\s+(\w+)\s+in\s+(\[[^\]]+\])\s*\)/g, 'for (let $1 of $2)');
+function runCase(rpEnabled) {
+  const uciData = {
+    mixin: { rule_provider: '1' },
+    routing: { tproxy_fw_mark: '0x82' },
+    rule_providers: [
+      { name: 'geosite-cn', enabled: rpEnabled ? '1' : '0' },
+      { name: 'apple-cn', enabled: '0' },
+      { name: 'ads', enabled: '0' },
+    ],
+  };
+  const uci = {
+    get: (_pkg, sec, opt) => (uciData[sec] && uciData[sec][opt]) ?? null,
+    foreach: (_pkg, type, cb) => {
+      if (type === 'rule_provider') uciData.rule_providers.forEach(cb);
+    },
+  };
+  const uci_bool = (v) => v === '1' || v === 1 || v === true;
+  const type = (x) => (Array.isArray(x) ? 'array' : typeof x);
+  const filter = (arr, fn) => arr.filter(fn);
+  const match = (s, re) => s.match(re);
+  const length = (x) => x.length;
+  const config = {
+    dns: {
+      'fake-ip-filter': ['+.lan', 'rule-set:geosite-cn', 'rule-set:custom-sub'],
+      'black-filter': ['rule-set:ads'],
+    },
+  };
+  new Function('uci', 'uci_bool', 'type', 'filter', 'match', 'length', 'config', snippet)(
+    uci, uci_bool, type, filter, match, length, config
+  );
+  return config;
+}
+const c0 = runCase(false);
+if (!c0.dns['fake-ip-filter'].includes('+.lan') ||
+    c0.dns['fake-ip-filter'].includes('rule-set:geosite-cn') ||
+    !c0.dns['fake-ip-filter'].includes('rule-set:custom-sub') ||
+    'black-filter' in c0.dns ||
+    c0['routing-mark'] !== 7894 ||
+    c0.dns['listen-routing-mark'] !== 7894) {
+  console.error('ERROR: P0 mock 用例 1（enabled=0 / 0x82）失败:', JSON.stringify(c0));
+  process.exit(1);
+}
+const c1 = runCase(true);
+if (!c1.dns['fake-ip-filter'].includes('rule-set:geosite-cn') || c1['routing-mark'] !== 7894) {
+  console.error('ERROR: P0 mock 用例 2（enabled=1）失败:', JSON.stringify(c1));
+  process.exit(1);
+}
+NODE_EOF
 	fi
 	echo '  OK'
 else
