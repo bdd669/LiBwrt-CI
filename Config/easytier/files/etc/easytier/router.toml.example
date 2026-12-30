@@ -1,7 +1,7 @@
 # EasyTier 路由器端配置模板（Redmi AX6）
 # 用法：cp /etc/easytier/router.toml.example /etc/easytier/config.toml 后修改
 # 注意：本文件是公开模板，真实 network_name / network_secret 不要提交到仓库。
-# 手机/其他设备端使用同目录的 phone.toml.example，网络名、密钥、对等节点列表必须保持一致。
+# 手机/其他设备端请另行配置，网络名、密钥、对等节点列表必须保持一致。
 
 instance_name = "ax6-router"
 hostname = "ax6-router"

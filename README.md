@@ -56,6 +56,9 @@ gh workflow run QCA-ALL.yml --ref <branch> -f VERSION=1.0
 - `*.manifest` / `*.buildinfo` / `Config-*.txt`：包清单、构建信息与完整 `.config`。
 - `SHA256SUMS`：校验命令 `sha256sum -c --ignore-missing SHA256SUMS`。
 
+> **软件源提示**：上游 LibWrt `default-settings-chinese`（`99-default-settings-chinese`）会在首启时将 `/etc/apk/repositories.d/distfeeds.list` 中的 `https://downloads.immortalwrt.org` 改写为第三方镜像 `https://mirrors.vsean.net/openwrt`。本仓库未静默修改软件源；如需切回官方源，可在首启后执行：
+> `uci set system.@imm_init[0].apk_mirror='https://downloads.immortalwrt.org' && uci commit system` 并手动还原 `/etc/apk/repositories.d/distfeeds.list.bak`。
+
 ## 仓库结构
 
 ```text
@@ -70,7 +73,7 @@ Config/
   easytier/             # EasyTier 核心与模板（默认不开机自启）
   luci-app-easytier/    # EasyTier 极简 LuCI 管理页
   luci-app-ax6-maint/   # 定时重启与定时清日志 LuCI 管理页
-  patches/              # Nikki RS Concord 适配补丁、SQM hotplug 补丁
+  patches/              # Nikki RS Concord 适配补丁、SQM hotplug/默认值补丁
   nss-zk.qos            # NSS SQM 队列脚本
 Scripts/                # Packages.sh / Handles.sh / Settings.sh / test-concord.sh
 Docs/                   # AX6 避坑记录与 Concord 实验记录

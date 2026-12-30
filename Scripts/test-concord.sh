@@ -54,11 +54,14 @@ grep -q '^PKG_NAME:=zashboard$' "$ROOT/Config/zashboard/Makefile"
 grep -q '^PKG_VERSION:=3.30.0$' "$ROOT/Config/zashboard/Makefile"
 grep -q '^PKG_HASH:=ec794e7c4daf4c839ecbc0a1292fdaf7bc7a6e3e4a4ce284db2b32379145c278$' "$ROOT/Config/zashboard/Makefile"
 
-# EasyTier 默认不预置 config.toml 且 postinst 禁用开机自启
+# EasyTier 默认不预置 config.toml、postinst 禁用开机自启、respawn 有限次、无 phone.toml.example
 [ ! -e "$ROOT/Config/easytier/files/etc/easytier/config.toml" ]
+[ ! -e "$ROOT/Config/easytier/files/etc/easytier/phone.toml.example" ]
 grep -q 'rm -f "\$\${IPKG_INSTROOT}"/etc/rc.d/S\*easytier' "$ROOT/Config/easytier/Makefile"
+grep -q 'procd_set_param respawn 3600 5 5' "$ROOT/Config/easytier/files/etc/init.d/easytier"
+! grep -q 'procd_set_param respawn 3600 5 0' "$ROOT/Config/easytier/files/etc/init.d/easytier"
 
-# ax6-maint 默认全关
+# ax6-maint 默认全关、声明 conffiles、postinst 禁用开机自启
 awk '
   /^config reboot/ { sec="reboot"; next }
   /^config logclear/ { sec="logclear"; next }
@@ -67,6 +70,20 @@ awk '
     if (val["reboot"] != "\0470\047" || val["logclear"] != "\0470\047") exit 1
   }
 ' "$ROOT/Config/luci-app-ax6-maint/root/etc/config/ax6-maint"
+grep -q '^/etc/config/ax6-maint$' "$ROOT/Config/luci-app-ax6-maint/Makefile"
+grep -q 'rm -f "\$\${IPKG_INSTROOT}"/etc/rc.d/S\*ax6-maint' "$ROOT/Config/luci-app-ax6-maint/Makefile"
+
+# SQM 出厂默认补丁检查：script=nss-zk.qos、interface=wan、速率=0、enabled=0
+SQM_DEF_PATCH="$ROOT/Config/patches/sqm-scripts-defaults.patch"
+test -f "$SQM_DEF_PATCH"
+grep -q "^[ +]        option enabled '0'$" "$SQM_DEF_PATCH"
+grep -q "^+        option interface 'wan'$" "$SQM_DEF_PATCH"
+grep -q "^+        option download '0'$" "$SQM_DEF_PATCH"
+grep -q "^+        option upload '0'$" "$SQM_DEF_PATCH"
+grep -q "^+        option script 'nss-zk.qos'$" "$SQM_DEF_PATCH"
+grep -q "uci -q set network.wan.mtu='1492'" "$ROOT/Scripts/Handles.sh"
+grep -q "uci -q set network.wan6.mtu='1492'" "$ROOT/Scripts/Handles.sh"
+! grep -q 'network.wan.proto.*pppoe' "$ROOT/Scripts/Handles.sh"
 
 # GENERAL.txt & IPQ807X-WIFI-YES.txt 红线检查
 grep -q '^CONFIG_TARGET_MULTI_PROFILE=y$' "$ROOT/Config/GENERAL.txt"
@@ -82,6 +99,10 @@ grep -q '^CONFIG_PACKAGE_uboot-envtools=y$' "$ROOT/Config/GENERAL.txt"
 grep -q '^CONFIG_PACKAGE_easytier=y$' "$ROOT/Config/GENERAL.txt"
 grep -q '^CONFIG_PACKAGE_luci-app-easytier=y$' "$ROOT/Config/GENERAL.txt"
 grep -q '^CONFIG_PACKAGE_luci-app-ax6-maint=y$' "$ROOT/Config/GENERAL.txt"
+! grep -q '^CONFIG_PACKAGE_libstdcpp=y$' "$ROOT/Config/GENERAL.txt"
+for DROP_NFT in arp bridge connlimit dup-inet netdev queue xfrm; do
+	! grep -q "^CONFIG_PACKAGE_kmod-nft-${DROP_NFT}=y$" "$ROOT/Config/GENERAL.txt"
+done
 ! grep -q '^CONFIG_PACKAGE_clash-rs=y$' "$ROOT/Config/GENERAL.txt"
 ! grep -qi 'turboacc\|flow_offload' "$ROOT/Config/GENERAL.txt"
 
@@ -147,6 +168,31 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	grep -q "^[[:space:]]*option scheduled_clear '0'" "$CONF"
 	grep -q "^[[:space:]]*option tcp_mode 'tproxy'" "$CONF"
 	grep -q "^[[:space:]]*option udp_mode 'tproxy'" "$CONF"
+	# 无占位订阅 example.com、无历史时间戳、预置 rule_provider 全部默认关
+	! grep -q 'example\.com' "$CONF"
+	! grep -q '2026-08-10' "$CONF"
+	awk '
+		/^config rule_provider/ { in_rp=1; n++; next }
+		/^config / { in_rp=0 }
+		in_rp && /option enabled/ { if ($3 != "\0470\047") exit 1 }
+		in_rp && /option scheduled_update/ { if ($3 != "\0470\047") exit 1 }
+		in_rp && /option success/ { if ($3 != "\0470\047") exit 1 }
+		in_rp && /option update / { exit 1 }
+		END { if (n != 9) exit 1 }
+	' "$CONF"
+	# migrate.sh 已删除、postinst 禁用默认开机自启
+	[ ! -e "$CHECK_NIKKI_DIR/nikki-rs/files/uci-defaults/migrate.sh" ]
+	! grep -q 'migrate\.sh' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
+	grep -q 'rm -f "\$\${IPKG_INSTROOT}"/etc/rc.d/S\*nikki-rs' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
+	# 若在 CI 构建目录运行，校验 SQM 默认值补丁已注入
+	if [ -n "$WRT_DIR" ]; then
+		SQM_INJ="$WRT_DIR/feeds/packages/net/sqm-scripts/patches/002-ax6-sqm-defaults.patch"
+		if [ ! -f "$SQM_INJ" ]; then
+			SQM_INJ=$(find "$WRT_DIR/feeds" -maxdepth 6 -path '*/sqm-scripts/patches/002-ax6-sqm-defaults.patch' -print -quit 2>/dev/null || true)
+		fi
+		[ -n "$SQM_INJ" ] && [ -f "$SQM_INJ" ] || { echo "ERROR: 缺少 SQM 默认值补丁 002-ax6-sqm-defaults.patch" >&2; exit 1; }
+		cmp -s "$SQM_DEF_PATCH" "$SQM_INJ"
+	fi
 	# 校验 eBPF 默认关闭
 	awk '
 		/^config ebpf/ { in_ebpf=1; next }

@@ -1,0 +1,19 @@
+--- a/platform/openwrt/sqm-uci
++++ b/platform/openwrt/sqm-uci
+@@ -1,10 +1,10 @@
+ 
+-config queue 'eth1'
++config queue 'wan'
+         option enabled '0'
+-        option interface 'eth1'
+-        option download '85000'
+-        option upload '10000'
+-        option qdisc 'cake'
+-        option script 'piece_of_cake.qos'
++        option interface 'wan'
++        option download '0'
++        option upload '0'
++        option qdisc 'fq_codel'
++        option script 'nss-zk.qos'
+         option qdisc_advanced '0'
+         option ingress_ecn 'ECN'

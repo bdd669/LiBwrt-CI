@@ -8,8 +8,6 @@ set -euo pipefail
 WRT_IP="${WRT_IP:-192.168.2.1}"
 WRT_THEME="${WRT_THEME:-argon}"
 WRT_PACKAGE="${WRT_PACKAGE:-}"
-WRT_CONFIG="${WRT_CONFIG:-}"
-WRT_TARGET="${WRT_TARGET:-}"
 
 # 1. 从 LuCI collections 的 Makefile 中去掉 attendedsysupgrade 依赖（与 GENERAL.txt 的 =n 一致）
 if [ -d ./feeds/luci/collections ]; then
@@ -50,17 +48,6 @@ fi
 # 手动附加包：WRT-CORE.yml 通过 job 级 env 传入 WRT_PACKAGE，多行用字面 \n 分隔（在 Settings.sh 中转为真换行）
 if [ -n "$WRT_PACKAGE" ]; then
 	printf '%s\n' "$WRT_PACKAGE" | sed 's/\\n/\n/g' >> ./.config
-fi
-
-# 兼容个别源码树存在的 uci-defaults/01-packages.sh（不存在直接跳过，不中断构建）
-PKG_INIT="./package/base-files/files/etc/uci-defaults/01-packages.sh"
-if [ -f "$PKG_INIT" ]; then
-	sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" "$PKG_INIT" || true
-fi
-
-# 无 WiFi 固件标志（GITHUB_ENV 仅在 GitHub Actions 中存在，本地测试自动跳过）
-if [[ "${WRT_CONFIG,,}" == *wifi*no* ]] && [ -n "${GITHUB_ENV:-}" ] && [ -w "$GITHUB_ENV" ]; then
-	echo "WRT_WIFI=wifi-no" >> "$GITHUB_ENV"
 fi
 
 # 说明：已删除上游遗留的 qualcommax 通用块（其写入 CONFIG_FEED_sqm_scripts_nss=n / CONFIG_FEED_nss_packages=n

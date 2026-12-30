@@ -8,11 +8,13 @@ set -euo pipefail
 WRT_DIR="${GITHUB_WORKSPACE}/wrt"
 SQM_FORK_SRC="${GITHUB_WORKSPACE}/Config/nss-zk.qos"
 SQM_PATCH_SRC="${GITHUB_WORKSPACE}/Config/patches/sqm-scripts-11-sqm.patch"
+SQM_DEFAULTS_PATCH_SRC="${GITHUB_WORKSPACE}/Config/patches/sqm-scripts-defaults.patch"
 NIKKI_RS_CONCORD_PATCH="${GITHUB_WORKSPACE}/Config/patches/nikki-rs-concord.patch"
 
 [ -d "$WRT_DIR" ] || { echo "ERROR: 未找到源码目录 $WRT_DIR" >&2; exit 1; }
 [ -f "$SQM_FORK_SRC" ] || { echo "ERROR: 未找到 $SQM_FORK_SRC" >&2; exit 1; }
 [ -f "$SQM_PATCH_SRC" ] || { echo "ERROR: 未找到 $SQM_PATCH_SRC" >&2; exit 1; }
+[ -f "$SQM_DEFAULTS_PATCH_SRC" ] || { echo "ERROR: 未找到 $SQM_DEFAULTS_PATCH_SRC" >&2; exit 1; }
 [ -f "$NIKKI_RS_CONCORD_PATCH" ] || { echo "ERROR: 未找到 $NIKKI_RS_CONCORD_PATCH" >&2; exit 1; }
 
 # 1. 启用内核 IKCONFIG（GENERAL.txt 写 CONFIG_KERNEL_* 会被 defconfig 丢弃，直接改内核 config 文件）
@@ -62,8 +64,9 @@ cp "$SQM_FORK_SRC" "$FEED_SQM"
 cmp -s "$SQM_FORK_SRC" "$FEED_SQM" || { echo "ERROR: SQM fork 替换后校验不一致" >&2; exit 1; }
 echo "已内嵌 SQM fork 脚本: $FEED_SQM"
 
-# 3. 修复上游 SQM hotplug 的环境变量泄漏与 wan6 误停 wan 的问题（sqm-scripts 编译时自动应用）
+# 3. 修复上游 SQM hotplug 环境变量泄漏与 wan6 误停 wan，并修正默认 /etc/config/sqm（wan / nss-zk.qos / 速率 0 / 默认关）
 grep -q '^--- ' "$SQM_PATCH_SRC" && grep -q '^+++ ' "$SQM_PATCH_SRC" || { echo "ERROR: SQM hotplug 补丁格式异常" >&2; exit 1; }
+grep -q '^--- ' "$SQM_DEFAULTS_PATCH_SRC" && grep -q '^+++ ' "$SQM_DEFAULTS_PATCH_SRC" || { echo "ERROR: SQM 默认值补丁格式异常" >&2; exit 1; }
 SQM_PKG_DIR="$WRT_DIR/feeds/packages/net/sqm-scripts"
 if [ ! -d "$SQM_PKG_DIR" ]; then
 	SQM_PKG_DIR=$(find "$WRT_DIR/feeds" -maxdepth 4 -type d -name 'sqm-scripts' -print -quit 2>/dev/null || true)
@@ -71,17 +74,18 @@ fi
 [ -n "$SQM_PKG_DIR" ] && [ -d "$SQM_PKG_DIR" ] || { echo "ERROR: 未找到 feeds 中 sqm-scripts 包目录" >&2; exit 1; }
 mkdir -p "$SQM_PKG_DIR/patches"
 install -m 644 "$SQM_PATCH_SRC" "$SQM_PKG_DIR/patches/001-ax6-hotplug-env.patch"
-echo "已注入 SQM hotplug 补丁: $SQM_PKG_DIR/patches/001-ax6-hotplug-env.patch"
+install -m 644 "$SQM_DEFAULTS_PATCH_SRC" "$SQM_PKG_DIR/patches/002-ax6-sqm-defaults.patch"
+echo "已注入 SQM 补丁: 001-ax6-hotplug-env.patch, 002-ax6-sqm-defaults.patch"
 
-# 4. Go 二进制剥离调试符号（默认 golang-package.mk 未传 -s -w，mihomo/yq 体积可明显减小）
-for GO_MK in "$WRT_DIR"/package/*/mihomo-meta/Makefile "$WRT_DIR/feeds/packages/utils/yq/Makefile"; do
-	[ -f "$GO_MK" ] || continue
-	if ! grep -q '^GO_PKG_LDFLAGS:=' "$GO_MK"; then
-		sed -i '0,/^include .*golang-package.mk/s//GO_PKG_LDFLAGS:=-s -w\n&/' "$GO_MK"
+# 4. Go 二进制剥离调试符号（默认 golang-package.mk 未传 -s -w，yq 体积可明显减小）
+YQ_MK="$WRT_DIR/feeds/packages/utils/yq/Makefile"
+if [ -f "$YQ_MK" ]; then
+	if ! grep -q '^GO_PKG_LDFLAGS:=' "$YQ_MK"; then
+		sed -i '0,/^include .*golang-package.mk/s//GO_PKG_LDFLAGS:=-s -w\n&/' "$YQ_MK"
 	fi
-	grep -q '^GO_PKG_LDFLAGS:=-s -w$' "$GO_MK" || { echo "ERROR: 无法为 $GO_MK 添加 -s -w" >&2; exit 1; }
-	echo "已为 Go 包增加 -s -w 剥离符号: $GO_MK"
-done
+	grep -q '^GO_PKG_LDFLAGS:=-s -w$' "$YQ_MK" || { echo "ERROR: 无法为 $YQ_MK 添加 -s -w" >&2; exit 1; }
+	echo "已为 Go 包增加 -s -w 剥离符号: $YQ_MK"
+fi
 
 # 5. ttyd 默认关闭（保留包，可在 LuCI 启用）：在包默认配置写入 enable='0'
 TTYD_CFG=$(find "$WRT_DIR/feeds" -path '*/ttyd/files/ttyd.config' -print -quit 2>/dev/null || true)

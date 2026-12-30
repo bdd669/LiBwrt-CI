@@ -46,7 +46,6 @@ define Package/easytier/install
 	$(INSTALL_BIN) ./files/etc/init.d/easytier $(1)/etc/init.d/easytier
 	$(INSTALL_DIR) $(1)/etc/easytier
 	$(INSTALL_DATA) ./files/etc/easytier/router.toml.example $(1)/etc/easytier/router.toml.example
-	$(INSTALL_DATA) ./files/etc/easytier/phone.toml.example $(1)/etc/easytier/phone.toml.example
 endef
 
 define Package/easytier/postinst

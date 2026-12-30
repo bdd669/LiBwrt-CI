@@ -399,7 +399,7 @@ index fdae483..88d12e0 100644
  		args: { method: 'method', path: 'path', query: 'query', body: 'body' },
  		call: function(req) {
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..f30fa62 100644
+index 125b49a..a5f1c33 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -12,9 +12,9 @@ include $(INCLUDE_DIR)/package.mk
@@ -432,6 +432,28 @@ index 125b49a..f30fa62 100644
  
  	$(INSTALL_DATA) $(CURDIR)/files/dns/black_filter $(1)/etc/nikki-rs/dns/black_filter
  	$(INSTALL_DATA) $(CURDIR)/files/dns/fake_ip_filter $(1)/etc/nikki-rs/dns/fake_ip_filter
+@@ -76,12 +80,20 @@ define Package/nikki-rs/install
+ 	$(INSTALL_DIR) $(1)/etc/uci-defaults
+ 	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/firewall.sh $(1)/etc/uci-defaults/99_firewall_nikki-rs
+ 	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/init.sh $(1)/etc/uci-defaults/99_init_nikki-rs
+-	$(INSTALL_BIN) $(CURDIR)/files/uci-defaults/migrate.sh $(1)/etc/uci-defaults/99_migrate_nikki-rs
+ 
+ 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+ 	$(INSTALL_DATA) $(CURDIR)/files/nikki-rs.upgrade $(1)/lib/upgrade/keep.d/nikki-rs
+ endef
+ 
++define Package/nikki-rs/postinst
++#!/bin/sh
++# 默认不开机自启，避免未启用时开机执行 boot_func/prepare_files；启用 boot_start 后由 init 脚本同步
++if [ -n "$${IPKG_INSTROOT}" ]; then
++	rm -f "$${IPKG_INSTROOT}"/etc/rc.d/S*nikki-rs "$${IPKG_INSTROOT}"/etc/rc.d/K*nikki-rs
++fi
++exit 0
++endef
++
+ define Package/nikki-rs/postrm
+ #!/bin/sh
+ if [ -z $${IPKG_INSTROOT} ]; then
 diff --git a/nikki-rs/files/default.yaml b/nikki-rs/files/default.yaml
 index 29bf796..b54fc05 100644
 --- a/nikki-rs/files/default.yaml
@@ -468,7 +490,7 @@ index b569844..d796043 100644
  # For example:
  #
 diff --git a/nikki-rs/files/nikki-rs.conf b/nikki-rs/files/nikki-rs.conf
-index 9392b81..9962335 100644
+index 9392b81..f845368 100644
 --- a/nikki-rs/files/nikki-rs.conf
 +++ b/nikki-rs/files/nikki-rs.conf
 @@ -8,7 +8,7 @@ config config 'config'
@@ -480,6 +502,15 @@ index 9392b81..9962335 100644
  	option core_only '0'
  
  config procd 'procd'
+@@ -23,7 +23,7 @@ config core 'core'
+ 
+ config subscription 'subscription'
+ 	option name 'default'
+-	option url 'http://example.com/default.yaml'
++	option url ''
+ 	option user_agent 'clash'
+ 	option prefer 'remote'
+ 	option success '0'
 @@ -33,7 +33,10 @@ config mixin 'mixin'
  	option mode 'rule'
  	option match_process 'off'
@@ -566,8 +597,118 @@ index 9392b81..9962335 100644
  	list cgroup 'services/netbird'
  	list cgroup 'services/qbittorrent'
  	list cgroup 'services/sysntpd'
+@@ -277,10 +286,9 @@ config rule_provider
+ 	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/ai.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 10:07:24'
+-	option success '1'
+-	option scheduled_update '1'
++	option enabled '0'
++	option success '0'
++	option scheduled_update '0'
+ 
+ 
+ config rule_provider
+@@ -289,9 +297,8 @@ config rule_provider
+ 	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/ads.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:32'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config rule_provider
+ 	option name 'microsoft-cn'
+@@ -299,9 +306,8 @@ config rule_provider
+ 	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/microsoft-cn.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:37'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config rule_provider
+ 	option name 'apple-cn'
+@@ -309,9 +315,8 @@ config rule_provider
+ 	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/apple-cn.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:38'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config rule_provider
+ 	option name 'google-lite'
+@@ -319,9 +324,8 @@ config rule_provider
+ 	option url 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/refs/heads/meta/geo-lite/geosite/google.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:39'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config rule_provider
+ 	option name 'youtube'
+@@ -329,9 +333,8 @@ config rule_provider
+ 	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/youtube.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:40'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config rule_provider
+ 	option name 'media'
+@@ -339,9 +342,8 @@ config rule_provider
+ 	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/media.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:48'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config rule_provider
+ 	option name 'telegramip'
+@@ -349,9 +351,8 @@ config rule_provider
+ 	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/telegramip.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'ipcidr'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:49'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config rule_provider
+ 	option name 'geosite-cn'
+@@ -359,9 +360,8 @@ config rule_provider
+ 	option url 'https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/mrs_geosite_cn.mrs'
+ 	option file_format 'mrs'
+ 	option behavior 'domain'
+-	option enabled '1'
+-	option update '2026-08-10 13:41:51'
+-	option success '1'
++	option enabled '0'
++	option success '0'
+ 
+ config ebpf 'ebpf'
+ 	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..4ce0f78 100644
+index 86a53c7..f16a855 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -609,7 +750,27 @@ index 86a53c7..4ce0f78 100644
  	mv -f "$RUN_PROFILE_PATH" "$mixin_target" || exit 1
  )
  
-@@ -156,7 +172,7 @@ start_service() {
+@@ -137,10 +153,19 @@ start_service() {
+ 	local enabled
+ 	config_get_bool enabled "config" "enabled" 0
+ 	if [ "$enabled" = 0 ]; then
++		/etc/init.d/nikki-rs disable >/dev/null 2>&1 || true
+ 		log "App" "Disabled."
+ 		log "App" "Exit."
+ 		return
+ 	fi
++	# sync boot symlink with boot_start (package postinst removes S*nikki-rs by default)
++	local boot_start
++	config_get_bool boot_start "config" "boot_start" 0
++	if [ "$boot_start" = 1 ]; then
++		/etc/init.d/nikki-rs enable >/dev/null 2>&1 || true
++	else
++		/etc/init.d/nikki-rs disable >/dev/null 2>&1 || true
++	fi
+ 	# start
+ 	log "App" "Enabled."
+ 	log "App" "Start."
+@@ -156,7 +181,7 @@ start_service() {
  	config_get_bool scheduled_restart "config" "scheduled_restart" 0
  	config_get scheduled_restart_cron "config" "scheduled_restart_cron"
  	config_get profile "config" "profile"
@@ -618,7 +779,7 @@ index 86a53c7..4ce0f78 100644
  	config_get_bool core_only "config" "core_only" 0
  	## procd config
  	### general
-@@ -185,7 +201,7 @@ start_service() {
+@@ -185,7 +210,7 @@ start_service() {
  	config_get_bool overwrite_dns_nameserver "mixin" "dns_nameserver" 0
  	config_get_bool overwrite_dns_proxy_server_nameserver "mixin" "dns_proxy_server_nameserver" 0
  	config_get_bool overwrite_dns_nameserver_policy "mixin" "dns_nameserver_policy" 0
@@ -627,7 +788,7 @@ index 86a53c7..4ce0f78 100644
  	config_get_bool overwrite_sniffer_force_domain_name "mixin" "sniffer_force_domain_name" 0
  	config_get_bool overwrite_sniffer_ignore_domain_name "mixin" "sniffer_ignore_domain_name" 0
  	config_get_bool overwrite_sniffer_sniff "mixin" "sniffer_sniff" 0
-@@ -216,6 +232,12 @@ start_service() {
+@@ -216,6 +241,12 @@ start_service() {
  	local log_scheduled_clear log_scheduled_clear_cron
  	config_get_bool log_scheduled_clear "log" "scheduled_clear" 0
  	config_get log_scheduled_clear_cron "log" "scheduled_clear_cron"
@@ -640,7 +801,7 @@ index 86a53c7..4ce0f78 100644
  	# get profile
  	local profile_type; profile_type=$(echo "$profile" | cut -d ':' -f 1)
  	local profile_id; profile_id=$(echo "$profile" | cut -d ':' -f 2)
-@@ -225,8 +247,9 @@ start_service() {
+@@ -225,8 +256,9 @@ start_service() {
  		log "Profile" "Use file: $profile_name."
  		if [ ! -f "$profile_file" ]; then
  			log "Profile" "File not found."
@@ -651,7 +812,7 @@ index 86a53c7..4ce0f78 100644
  		fi
  		cp -f "$profile_file" "$RUN_PROFILE_PATH"
  	elif [ "$profile_type" = "subscription" ]; then
-@@ -241,14 +264,16 @@ start_service() {
+@@ -241,14 +273,16 @@ start_service() {
  		fi
  		if [ ! -f "$subscription_file" ]; then
  			log "Profile" "Subscription file not found."
@@ -670,7 +831,7 @@ index 86a53c7..4ce0f78 100644
  	fi
  	# mixin
  	local ecmp_backup_dir=""
-@@ -262,6 +287,15 @@ start_service() {
+@@ -262,6 +296,15 @@ start_service() {
  			ecmp_backup_dir=""
  		fi
  	}
@@ -686,7 +847,7 @@ index 86a53c7..4ce0f78 100644
  	cleanup_ecmp_backup() {
  		if [ -n "$ecmp_backup_dir" ] && [ -d "$ecmp_backup_dir" ]; then
  			rm -rf "$ecmp_backup_dir"
-@@ -270,48 +304,56 @@ start_service() {
+@@ -270,48 +313,56 @@ start_service() {
  	}
  	if [ "$core_only" = 0 ]; then
  		if [ "$ecmp_node" = 1 ]; then
@@ -753,7 +914,7 @@ index 86a53c7..4ce0f78 100644
  				log "Profile" "Check failed."
  				log "Profile" "TUN should be defined."
  				log "App" "Exit."
-@@ -322,39 +364,39 @@ start_service() {
+@@ -322,39 +373,39 @@ start_service() {
  	elif [ "$core_only" = 0 ] && [ "$ebpf_enabled" = 1 ]; then
  		log "Profile" "Checking eBPF..."
  		if yq -M -e '(has("ebpf") and (.ebpf | .enable)) | not' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
@@ -802,7 +963,7 @@ index 86a53c7..4ce0f78 100644
  
  	procd_append_param limits nproc="${rlimit_nproc_soft} ${rlimit_nproc_hard}"
  	procd_append_param limits as="${rlimit_address_space_soft:-unlimited} ${rlimit_address_space_hard:-unlimited}"
-@@ -378,11 +420,19 @@ start_service() {
+@@ -378,11 +429,19 @@ start_service() {
  	local mixin_rule_provider rule_provider_scheduled_update rule_provider_scheduled_update_cron
  	config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
  	config_get_bool rule_provider_scheduled_update "mixin" "rule_provider_scheduled_update" 0
@@ -823,7 +984,7 @@ index 86a53c7..4ce0f78 100644
  	# set started flag
  	touch "$STARTED_FLAG_PATH"
  }
-@@ -528,13 +578,20 @@ service_started() {
+@@ -528,13 +587,20 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -845,7 +1006,7 @@ index 86a53c7..4ce0f78 100644
  		fi
  	fi
  }
-@@ -559,47 +616,16 @@ cleanup() {
+@@ -559,47 +625,16 @@ cleanup() {
  	## log config
  	local log_clear_at_stop
  	config_get_bool log_clear_at_stop "log" "clear_at_stop" 0
@@ -896,7 +1057,7 @@ index 86a53c7..4ce0f78 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-@@ -610,6 +636,7 @@ cleanup() {
+@@ -610,6 +645,7 @@ cleanup() {
  	fi
  	# delete cron
  	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
@@ -904,7 +1065,7 @@ index 86a53c7..4ce0f78 100644
  }
  
  clear_logs() {
-@@ -880,80 +907,22 @@ update_rule_provider() {
+@@ -880,80 +916,22 @@ update_rule_provider() {
  	uci_commit "nikki-rs"
  }
  
@@ -1546,8 +1707,306 @@ index 9780ee1..281a2f7 100644
  # remove nikki-rs.config.init
  uci del nikki-rs.config.init
  
+diff --git a/nikki-rs/files/uci-defaults/migrate.sh b/nikki-rs/files/uci-defaults/migrate.sh
+deleted file mode 100644
+index 02a8ad4..0000000
+--- a/nikki-rs/files/uci-defaults/migrate.sh
++++ /dev/null
+@@ -1,292 +0,0 @@
+-#!/bin/sh
+-
+-. "$IPKG_INSTROOT/etc/nikki-rs/scripts/include.sh"
+-
+-# since v1.18.0
+-
+-mixin_rule=$(uci -q get nikki-rs.mixin.rule); [ -z "$mixin_rule" ] && uci set nikki-rs.mixin.rule=0
+-
+-mixin_rule_provider=$(uci -q get nikki-rs.mixin.rule_provider); [ -z "$mixin_rule_provider" ] && uci set nikki-rs.mixin.rule_provider=0
+-
+-# since v1.19.0
+-
+-uci show nikki-rs | grep -E 'nikki-rs\.@rule\[[[:digit:]]+\].match=' | sed 's/nikki-rs.@rule\[\([[:digit:]]\+\)\].match=.*/rename nikki-rs.@rule[\1].match=matcher/' | uci batch
+-
+-# since v1.19.1
+-
+-proxy_fake_ip_ping_hijack=$(uci -q get nikki-rs.proxy.fake_ip_ping_hijack); [ -z "$proxy_fake_ip_ping_hijack" ] && uci set nikki-rs.proxy.fake_ip_ping_hijack=0
+-
+-# since v1.20.0
+-
+-mixin_api_port=$(uci -q get nikki-rs.mixin.api_port); [ -n "$mixin_api_port" ] && {
+-	uci del nikki-rs.mixin.api_port
+-	uci set nikki-rs.mixin.api_listen="[::]:$mixin_api_port"
+-}
+-
+-mixin_dns_port=$(uci -q get nikki-rs.mixin.dns_port); [ -n "$mixin_dns_port" ] && {
+-	uci del nikki-rs.mixin.dns_port
+-	uci set nikki-rs.mixin.dns_listen="[::]:$mixin_dns_port"
+-}
+-
+-# since v1.22.0
+-
+-proxy_transparent_proxy=$(uci -q get nikki-rs.proxy.transparent_proxy); [ -n "$proxy_transparent_proxy" ] && {
+-	uci rename nikki-rs.proxy.transparent_proxy=enabled
+-	uci rename nikki-rs.proxy.tcp_transparent_proxy_mode=tcp_mode
+-	uci rename nikki-rs.proxy.udp_transparent_proxy_mode=udp_mode
+-
+-	uci add nikki-rs router_access_control
+-	uci set nikki-rs.@router_access_control[-1].enabled=1
+-	proxy_bypass_user=$(uci -q get nikki-rs.proxy.bypass_user); [ -n "$proxy_bypass_user" ] && {
+-		for router_access_control_user in $proxy_bypass_user; do
+-			uci add_list nikki-rs.@router_access_control[-1].user="$router_access_control_user"
+-		done
+-	}
+-	proxy_bypass_group=$(uci -q get nikki-rs.proxy.bypass_group); [ -n "$proxy_bypass_group" ] && {
+-		for router_access_control_group in $proxy_bypass_group; do
+-			uci add_list nikki-rs.@router_access_control[-1].group="$router_access_control_group"
+-		done
+-	}
+-	proxy_bypass_cgroup=$(uci -q get nikki-rs.proxy.bypass_cgroup); [ -n "$proxy_bypass_cgroup" ] && {
+-		for router_access_control_cgroup in $proxy_bypass_cgroup; do
+-			uci add_list nikki-rs.@router_access_control[-1].cgroup="$router_access_control_cgroup"
+-		done
+-	}
+-	uci set nikki-rs.@router_access_control[-1].proxy=0
+-
+-	uci add nikki-rs router_access_control
+-	uci set nikki-rs.@router_access_control[-1].enabled=1
+-	uci set nikki-rs.@router_access_control[-1].proxy=1
+-
+-	uci add_list nikki-rs.proxy.lan_inbound_interface=lan
+-
+-	proxy_access_control_mode=$(uci -q get nikki-rs.proxy.access_control_mode)
+-
+-	[ "$proxy_access_control_mode" != "all" ] && {
+-		proxy_acl_ip=$(uci -q get nikki-rs.proxy.acl_ip); [ -n "$proxy_acl_ip" ] && {
+-			for ip in $proxy_acl_ip; do
+-				uci add nikki-rs lan_access_control
+-				uci set nikki-rs.@lan_access_control[-1].enabled=1
+-				uci add_list nikki-rs.@lan_access_control[-1].ip="$ip"
+-				[ "$proxy_access_control_mode" = "allow" ] && uci set nikki-rs.@lan_access_control[-1].proxy=1
+-				[ "$proxy_access_control_mode" = "block" ] && uci set nikki-rs.@lan_access_control[-1].proxy=0
+-			done
+-		}
+-		proxy_acl_ip6=$(uci -q get nikki-rs.proxy.acl_ip6); [ -n "$proxy_acl_ip6" ] && {
+-			for ip6 in $proxy_acl_ip6; do
+-				uci add nikki-rs lan_access_control
+-				uci set nikki-rs.@lan_access_control[-1].enabled=1
+-				uci add_list nikki-rs.@lan_access_control[-1].ip6="$ip6"
+-				[ "$proxy_access_control_mode" = "allow" ] && uci set nikki-rs.@lan_access_control[-1].proxy=1
+-				[ "$proxy_access_control_mode" = "block" ] && uci set nikki-rs.@lan_access_control[-1].proxy=0
+-			done
+-		}
+-		proxy_acl_mac=$(uci -q get nikki-rs.proxy.acl_mac); [ -n "$proxy_acl_mac" ] && {
+-			for mac in $proxy_acl_mac; do
+-				uci add nikki-rs lan_access_control
+-				uci set nikki-rs.@lan_access_control[-1].enabled=1
+-				uci add_list nikki-rs.@lan_access_control[-1].mac="$mac"
+-				[ "$proxy_access_control_mode" = "allow" ] && uci set nikki-rs.@lan_access_control[-1].proxy=1
+-				[ "$proxy_access_control_mode" = "block" ] && uci set nikki-rs.@lan_access_control[-1].proxy=0
+-			done
+-		}
+-	}
+-
+-	[ "$proxy_access_control_mode" != "allow" ] && {
+-		uci add nikki-rs lan_access_control
+-		uci set nikki-rs.@lan_access_control[-1].enabled=1
+-		uci set nikki-rs.@lan_access_control[-1].proxy=1
+-	}
+-
+-	uci del nikki-rs.proxy.access_control_mode
+-	uci del nikki-rs.proxy.acl_ip
+-	uci del nikki-rs.proxy.acl_ip6
+-	uci del nikki-rs.proxy.acl_mac
+-	uci del nikki-rs.proxy.acl_interface
+-	uci del nikki-rs.proxy.bypass_user
+-	uci del nikki-rs.proxy.bypass_group
+-	uci del nikki-rs.proxy.bypass_cgroup
+-}
+-
+-# since v1.23.0
+-
+-section_routing=$(uci -q get nikki-rs.routing); [ -z "$section_routing" ] && {
+-	uci set nikki-rs.routing=routing
+-	uci set nikki-rs.routing.tproxy_fw_mark=0x82
+-	uci set nikki-rs.routing.tun_fw_mark=0x83
+-	uci set nikki-rs.routing.tproxy_rule_pref=1026
+-	uci set nikki-rs.routing.tun_rule_pref=1027
+-	uci set nikki-rs.routing.tproxy_route_table=82
+-	uci set nikki-rs.routing.tun_route_table=83
+-	uci set nikki-rs.routing.cgroup_id=0x12071207
+-	uci set nikki-rs.routing.cgroup_name=nikki-rs
+-}
+-
+-proxy_tun_timeout=$(uci -q get nikki-rs.proxy.tun_timeout); [ -z "$proxy_tun_timeout" ] && uci set nikki-rs.proxy.tun_timeout=30
+-
+-proxy_tun_interval=$(uci -q get nikki-rs.proxy.tun_interval); [ -z "$proxy_tun_interval" ] && uci set nikki-rs.proxy.tun_interval=1
+-
+-# since v1.23.1
+-
+-uci show nikki-rs | grep -o -E 'nikki-rs\.@router_access_control\[[[:digit:]]+\]=router_access_control' | cut -d '=' -f 1 | while read -r router_access_control; do
+-	for router_access_control_cgroup in $(uci -q get "$router_access_control.cgroup"); do
+-		[ -d "/sys/fs/cgroup/$router_access_control_cgroup" ] && continue
+-		[ -d "/sys/fs/cgroup/services/$router_access_control_cgroup" ] && {
+-			uci del_list "$router_access_control.cgroup=$router_access_control_cgroup"
+-			uci add_list "$router_access_control.cgroup=services/$router_access_control_cgroup"
+-		}
+-	done
+-done
+-
+-# since v1.23.3
+-
+-uci show nikki-rs | grep -o -E 'nikki-rs\.@router_access_control\[[[:digit:]]+\]=router_access_control' | cut -d '=' -f 1 | while read -r router_access_control; do
+-	router_access_control_proxy=$(uci -q get "$router_access_control.proxy")
+-	router_access_control_dns=$(uci -q get "$router_access_control.dns")
+-	[ -z "$router_access_control_dns" ] && uci set "$router_access_control.dns=$router_access_control_proxy"
+-done
+-
+-uci show nikki-rs | grep -o -E 'nikki-rs\.@lan_access_control\[[[:digit:]]+\]=lan_access_control' | cut -d '=' -f 1 | while read -r lan_access_control; do
+-	lan_access_control_proxy=$(uci -q get "$lan_access_control.proxy")
+-	lan_access_control_dns=$(uci -q get "$lan_access_control.dns")
+-	[ -z "$lan_access_control_dns" ] && uci set "$lan_access_control.dns=$lan_access_control_proxy"
+-done
+-
+-# since v1.24.0
+-
+-proxy_reserved_ip=$(uci -q get nikki-rs.proxy.reserved_ip); [ -z "$proxy_reserved_ip" ] && {
+-	uci add_list nikki-rs.proxy.reserved_ip=0.0.0.0/8
+-	uci add_list nikki-rs.proxy.reserved_ip=10.0.0.0/8
+-	uci add_list nikki-rs.proxy.reserved_ip=127.0.0.0/8
+-	uci add_list nikki-rs.proxy.reserved_ip=100.64.0.0/10
+-	uci add_list nikki-rs.proxy.reserved_ip=169.254.0.0/16
+-	uci add_list nikki-rs.proxy.reserved_ip=172.16.0.0/12
+-	uci add_list nikki-rs.proxy.reserved_ip=192.168.0.0/16
+-	uci add_list nikki-rs.proxy.reserved_ip=224.0.0.0/4
+-	uci add_list nikki-rs.proxy.reserved_ip=240.0.0.0/4
+-}
+-
+-proxy_reserved_ip6=$(uci -q get nikki-rs.proxy.reserved_ip6); [ -z "$proxy_reserved_ip6" ] && {
+-	uci add_list nikki-rs.proxy.reserved_ip6=::/128
+-	uci add_list nikki-rs.proxy.reserved_ip6=::1/128
+-	uci add_list nikki-rs.proxy.reserved_ip6=::ffff:0:0/96
+-	uci add_list nikki-rs.proxy.reserved_ip6=100::/64
+-	uci add_list nikki-rs.proxy.reserved_ip6=64:ff9b::/96
+-	uci add_list nikki-rs.proxy.reserved_ip6=2001::/32
+-	uci add_list nikki-rs.proxy.reserved_ip6=2001:10::/28
+-	uci add_list nikki-rs.proxy.reserved_ip6=2001:20::/28
+-	uci add_list nikki-rs.proxy.reserved_ip6=2001:db8::/32
+-	uci add_list nikki-rs.proxy.reserved_ip6=2002::/16
+-	uci add_list nikki-rs.proxy.reserved_ip6=fc00::/7
+-	uci add_list nikki-rs.proxy.reserved_ip6=fe80::/10
+-	uci add_list nikki-rs.proxy.reserved_ip6=ff00::/8
+-}
+-
+-# since v1.24.3
+-
+-proxy_bypass_china_mainland_ip=$(uci -q get nikki-rs.proxy.bypass_china_mainland_ip)
+-proxy_bypass_china_mainland_ip6=$(uci -q get nikki-rs.proxy.bypass_china_mainland_ip6)
+-[ -n "$proxy_bypass_china_mainland_ip" ] && [ -z "$proxy_bypass_china_mainland_ip6" ] && uci set nikki-rs.proxy.bypass_china_mainland_ip6="$proxy_bypass_china_mainland_ip"
+-
+-routing_tproxy_fw_mask=$(uci -q get nikki-rs.routing.tproxy_fw_mask); [ -z "$routing_tproxy_fw_mask" ] && uci set nikki-rs.routing.tproxy_fw_mask=0xFF
+-routing_tun_fw_mask=$(uci -q get nikki-rs.routing.tun_fw_mask); [ -z "$routing_tun_fw_mask" ] && uci set nikki-rs.routing.tun_fw_mask=0xFF
+-
+-section_procd=$(uci -q get nikki-rs.procd); [ -z "$section_procd" ] && {
+-	uci set nikki-rs.procd=procd
+-	fast_reload=$(uci -q get nikki-rs.config.fast_reload)
+-	[ -n "$fast_reload" ] && uci set nikki-rs.procd.fast_reload="$fast_reload"
+-	uci del nikki-rs.config.fast_reload
+-}
+-
+-# since v1.25.1
+-
+-routing_dummy_device=$(uci -q get nikki-rs.routing.dummy_device); [ -z "$routing_dummy_device" ] && uci set nikki-rs.routing.dummy_device=nikki-rs-dummy
+-
+-# since v1.25.2
+-
+-section_core=$(uci -q get nikki-rs.core); [ -z "$section_core" ] && {
+-	uci set nikki-rs.core=core
+-	uci set nikki-rs.core.redirect_listener_name=redir-in
+-	uci set nikki-rs.core.tproxy_listener_name=tproxy-in
+-	uci set nikki-rs.core.tun_listener_name=tun-in
+-}
+-
+-# since v1.25.3
+-
+-config_scheduled_restart_cron=$(uci -q get nikki-rs.config.scheduled_restart_cron); [ -z "$config_scheduled_restart_cron" ] && uci rename nikki-rs.config.cron_expression="scheduled_restart_cron"
+-
+-log_scheduled_clear=$(uci -q get nikki-rs.log.scheduled_clear); [ -z "$log_scheduled_clear" ] && uci set nikki-rs.log.scheduled_clear=1
+-log_scheduled_clear_cron=$(uci -q get nikki-rs.log.scheduled_clear_cron); [ -z "$log_scheduled_clear_cron" ] && uci set nikki-rs.log.scheduled_clear_cron="*/5 * * * *"
+-log_scheduled_clear_size_limit=$(uci -q get nikki-rs.log.scheduled_clear_size_limit); [ -z "$log_scheduled_clear_size_limit" ] && uci set nikki-rs.log.scheduled_clear_size_limit=1
+-log_scheduled_clear_size_limit_unit=$(uci -q get nikki-rs.log.scheduled_clear_size_limit_unit); [ -z "$log_scheduled_clear_size_limit_unit" ] && uci set nikki-rs.log.scheduled_clear_size_limit_unit=MB
+-
+-# since v1.25.4
+-
+-config_clear_at_stop=$(uci -q get nikki-rs.log.clear_at_stop); [ -z "$config_clear_at_stop" ] && uci set nikki-rs.log.clear_at_stop=1
+-
+-rule_provider_scheduled_update=$(uci -q get nikki-rs.mixin.rule_provider_scheduled_update); [ -z "$rule_provider_scheduled_update" ] && uci set nikki-rs.mixin.rule_provider_scheduled_update=0
+-rule_provider_scheduled_update_cron=$(uci -q get nikki-rs.mixin.rule_provider_scheduled_update_cron); [ -z "$rule_provider_scheduled_update_cron" ] && uci set nikki-rs.mixin.rule_provider_scheduled_update_cron="0 3 * * *"
+-
+-mixin_ui_internal=$(uci -q get nikki-rs.mixin.ui_internal); [ -z "$mixin_ui_internal" ] && uci set nikki-rs.mixin.ui_internal=0
+-
+-sniffer_force_domain_name=$(uci -q get nikki-rs.mixin.sniffer_force_domain_name); [ -z "$sniffer_force_domain_name" ] && uci set nikki-rs.mixin.sniffer_force_domain_name=0
+-sniffer_ignore_domain_name=$(uci -q get nikki-rs.mixin.sniffer_ignore_domain_name); [ -z "$sniffer_ignore_domain_name" ] && uci set nikki-rs.mixin.sniffer_ignore_domain_name=0
+-sniffer_sniff=$(uci -q get nikki-rs.mixin.sniffer_sniff); [ -z "$sniffer_sniff" ] && uci set nikki-rs.mixin.sniffer_sniff=0
+-
+-fake_ip_filter_mode=$(uci -q get nikki-rs.mixin.fake_ip_filter_mode); [ -z "$fake_ip_filter_mode" ] && uci set nikki-rs.mixin.fake_ip_filter_mode='blacklist'
+-dns_proxy_server_nameserver=$(uci -q get nikki-rs.mixin.dns_proxy_server_nameserver); [ -z "$dns_proxy_server_nameserver" ] && uci set nikki-rs.mixin.dns_proxy_server_nameserver=0
+-
+-# since ebpf support
+-
+-section_ebpf=$(uci -q get nikki-rs.ebpf); [ -z "$section_ebpf" ] && {
+-	uci set nikki-rs.ebpf=ebpf
+-	uci set nikki-rs.ebpf.enabled=0
+-	uci add_list nikki-rs.ebpf.lan_interface=br-lan
+-	uci set nikki-rs.ebpf.tproxy_port='12345'
+-	uci set nikki-rs.ebpf.auto_direct_offload=1
+-	uci add_list nikki-rs.ebpf.bypass_dscp='4'
+-	uci add_list nikki-rs.ebpf.bypass_src_ports='22'
+-	uci add_list nikki-rs.ebpf.bypass_src_ports='67'
+-	uci add_list nikki-rs.ebpf.bypass_src_ports='68'
+-	uci add_list nikki-rs.ebpf.bypass_src_ports='5353'
+-	uci set nikki-rs.ebpf.proxy_local=1
+-	uci add_list nikki-rs.ebpf.bypass_dst_ips='127.0.0.0/8'
+-	uci add_list nikki-rs.ebpf.bypass_dst_ips='169.254.0.0/16'
+-	uci add_list nikki-rs.ebpf.bypass_dst_ips='192.168.0.0/16'
+-	uci add_list nikki-rs.ebpf.bypass_dst_ips='224.0.0.0/4'
+-	uci add_list nikki-rs.ebpf.bypass_dst_ips='::1/128'
+-	uci add_list nikki-rs.ebpf.bypass_dst_ips='fe80::/10'
+-	uci add_list nikki-rs.ebpf.bypass_dst_ips='ff00::/8'
+-	uci set nikki-rs.ebpf.proxy_dst_ports='21 22 80 110 143 194 443 465 853 993 995 8080 8443'
+-}
+-[ "$(uci -q get nikki-rs.ebpf.wan_interface)" = "auto" ] && uci -q del nikki-rs.ebpf.wan_interface
+-uci -q del nikki-rs.ebpf.tproxy_udp_port
+-uci -q del nikki-rs.ebpf.bypass_ports
+-uci -q del nikki-rs.ebpf.bypass_ips
+-uci -q del nikki-rs.ebpf.proxy_ports
+-uci -q del nikki-rs.ebpf.proxy_ips
+-
+-boot_start=$(uci -q get nikki-rs.config.boot_start); [ -z "$boot_start" ] && uci set nikki-rs.config.boot_start=0
+-
+-# LAN conntrack classification cache: default on, preserving an explicit opt-out.
+-proxy_lan_ct_cache=$(uci -q get nikki-rs.proxy.lan_ct_cache); [ -z "$proxy_lan_ct_cache" ] && uci set nikki-rs.proxy.lan_ct_cache=1
+-
+-# Replace the removed TUN GSO size option with MTU, preserving an explicit MTU.
+-mixin_tun_mtu=$(uci -q get nikki-rs.mixin.tun_mtu)
+-mixin_tun_gso_max_size=$(uci -q get nikki-rs.mixin.tun_gso_max_size)
+-if [ -z "$mixin_tun_mtu" ] && [ -n "$mixin_tun_gso_max_size" ]; then
+-	uci set nikki-rs.mixin.tun_mtu="$mixin_tun_gso_max_size"
+-fi
+-uci -q del nikki-rs.mixin.tun_gso_max_size
+-
+-# ECMP optimization mixin defaults
+-mixin_ecmp_global=$(uci -q get nikki-rs.mixin.ecmp_global); [ -z "$mixin_ecmp_global" ] && uci set nikki-rs.mixin.ecmp_global=0
+-mixin_ecmp_node=$(uci -q get nikki-rs.mixin.ecmp_node); [ -z "$mixin_ecmp_node" ] && uci set nikki-rs.mixin.ecmp_node=0
+-
+-# commit
+-uci commit nikki-rs
+-
+-# exit with 0
+-exit 0
+-
+-
 diff --git a/nikki-rs/files/ucode/hijack.ut b/nikki-rs/files/ucode/hijack.ut
-index 6458f1a..0c899e1 100644
+index 6458f1a..2f0c707 100644
 --- a/nikki-rs/files/ucode/hijack.ut
 +++ b/nikki-rs/files/ucode/hijack.ut
 @@ -159,6 +159,33 @@
