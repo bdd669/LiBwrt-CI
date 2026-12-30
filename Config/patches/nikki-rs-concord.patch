@@ -944,7 +944,7 @@ index 9392b81..94a8a8c 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..567a0f8 100644
+index 86a53c7..8976550 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -1304,7 +1304,7 @@ index 86a53c7..567a0f8 100644
  				fi
  			fi
  		fi
-+		# 防止 Concord 运行期 apply 拒载回退内置拒绝配置时仍强行下发劫持导致全网断联（无需 core-log-offset 文件）
++		# 防止 Concord 运行期 apply 拒载回退内置拒绝配置时仍强行下发劫持导致全网断联
 +		sleep 1
 +		if awk '/^=== start /{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}' "$CORE_LOG_PATH" 2>/dev/null | grep -q 'config apply failed'; then
 +			log "Core" "Concord rejected config at runtime (config apply failed), aborting hijack to stay in direct mode."
