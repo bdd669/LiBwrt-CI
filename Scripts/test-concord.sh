@@ -243,6 +243,10 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	[ ! -e "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh" ]
 	! grep -q 'supervise\.sh' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
 	grep -q 'procd_set_param respawn 3600 5 5' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	! grep -q 'trap "kill -HUP' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q "option rlimit_nofile_soft '1048576'" "$CONF"
+	grep -q "option rlimit_nofile_hard '1048576'" "$CONF"
+	grep -q '^define Package/nikki-rs/prerm$' "$CHECK_NIKKI_DIR/nikki-rs/Makefile"
 	! grep -q 'core-log-offset' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	! grep -q '/etc/crontabs/root' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q 'del(.ebpf) | del(.external-ui-url)' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
