@@ -247,7 +247,9 @@ jobs:
               '# CONFIG_PACKAGE_nikki-rs is not set' \
               '# CONFIG_PACKAGE_concord is not set' \
               '# CONFIG_PACKAGE_zashboard is not set' \
-              '# CONFIG_PACKAGE_luci-i18n-nikki-rs-zh-cn is not set' >> .config
+              '# CONFIG_PACKAGE_luci-i18n-nikki-rs-zh-cn is not set' \
+              'CONFIG_PACKAGE_libstdcpp=y' \
+              'CONFIG_PACKAGE_kmod-dummy=y' >> .config
           fi
 
           make defconfig -j$(nproc) && make clean -j$(nproc)
@@ -268,6 +270,9 @@ jobs:
           if [ "${WRT_NO_PROXY:-false}" = "true" ]; then
             for NO_PKG in concord zashboard nikki-rs luci-app-nikki-rs luci-i18n-nikki-rs-zh-cn; do
               ! grep -q "^CONFIG_PACKAGE_${NO_PKG}=y$" .config || { echo "ERROR: NO_PROXY 模式不应包含 ${NO_PKG}" >&2; exit 1; }
+            done
+            for REQ in CONFIG_PACKAGE_libstdcpp=y CONFIG_PACKAGE_kmod-dummy=y CONFIG_PACKAGE_kmod-nft-tproxy=y CONFIG_PACKAGE_kmod-nft-socket=y CONFIG_PACKAGE_kmod-inet-diag=y CONFIG_PACKAGE_kmod-tun=y CONFIG_PACKAGE_ip-full=y CONFIG_PACKAGE_curl=y CONFIG_PACKAGE_ca-bundle=y; do
+              grep -q "^${REQ}$" .config || { echo "ERROR: NO_PROXY 模式缺少离线安装代理依赖 ${REQ}" >&2; exit 1; }
             done
           else
             for REQ in CONFIG_PACKAGE_concord=y CONFIG_PACKAGE_zashboard=y CONFIG_PACKAGE_nikki-rs=y CONFIG_PACKAGE_luci-app-nikki-rs=y; do
@@ -312,6 +317,7 @@ jobs:
           make package/feeds/luci/luci-base/host/compile -j$(nproc) V=s
           make -r -C package/libs/toolchain TOPDIR="$PWD" compile V=s
           make -r -C package/concord TOPDIR="$PWD" compile V=s
+          make -r -C package/zashboard TOPDIR="$PWD" compile V=s
           make -r -C package/OpenWrt-nikki-rs/nikki-rs TOPDIR="$PWD" compile V=s
           make -r -C package/OpenWrt-nikki-rs/luci-app-nikki-rs TOPDIR="$PWD" compile V=s
 
@@ -361,10 +367,10 @@ jobs:
           cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-v"$WRT_VER".txt
 
           if [[ "$WRT_TEST" != 'true' && "$WRT_PACKAGES_ONLY" == 'true' ]]; then
-            find ./bin/packages/ -type f \( -name '*concord*.apk' -o -name '*concord*.ipk' -o -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) -exec cp -f {} ./upload/ \;
+            find ./bin/packages/ -type f \( -name '*concord*.apk' -o -name '*concord*.ipk' -o -name '*zashboard*.apk' -o -name '*zashboard*.ipk' -o -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) -exec cp -f {} ./upload/ \;
             ls -la ./upload/
-            PKG_COUNT=$(find ./upload/ -maxdepth 1 -type f \( -name '*concord*.apk' -o -name '*concord*.ipk' -o -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) | wc -l)
-            [ "$PKG_COUNT" -ge 3 ] || { echo "ERROR: 仅找到 $PKG_COUNT 个代理插件包，预期至少 3 个（concord + nikki-rs + luci-app-nikki-rs）" >&2; exit 1; }
+            PKG_COUNT=$(find ./upload/ -maxdepth 1 -type f \( -name '*concord*.apk' -o -name '*concord*.ipk' -o -name '*zashboard*.apk' -o -name '*zashboard*.ipk' -o -name '*nikki-rs*.apk' -o -name '*nikki-rs*.ipk' \) | wc -l)
+            [ "$PKG_COUNT" -ge 4 ] || { echo "ERROR: 仅找到 $PKG_COUNT 个代理插件包，预期至少 4 个（concord + zashboard + nikki-rs + luci-app-nikki-rs）" >&2; exit 1; }
           elif [[ "$WRT_TEST" != 'true' ]]; then
             echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
             echo "WRT_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^luci-(app|theme)[^ ]*' {} \; | tr '\n' ' ')" >> $GITHUB_ENV
@@ -395,11 +401,11 @@ jobs:
         run: |
           cd ./wrt/
           if [ "${WRT_NO_PROXY:-false}" = "true" ]; then
-            PROXY_DESC="纯净底座版：**不包含**任何代理插件（\`nikki-rs\` / \`concord\` / \`zashboard\`），可按需自行安装或留作稳定主路由底座。"
-            DEFAULT_OFF_DESC="EasyTier（含极简 LuCI，不预置 \`config.toml\`）、定时重启与定时清日志、SQM（\`sqm-scripts-nss\` + \`nss-zk.qos\`）、ttyd。"
+            PROXY_DESC="纯净底座版：**不包含**任何代理插件（\`nikki-rs\` / \`concord\` / \`zashboard\`），但已保留离线安装与升级代理插件所需的全部运行库与内核模块（\`libstdcpp\`、\`kmod-dummy\`、TPROXY/nft/yq/unzip）。"
+            DEFAULT_OFF_DESC="EasyTier（含极简 LuCI，不预置 \`config.toml\`）、SQM（\`sqm-scripts-nss\` + \`nss-zk.qos\`）、ttyd。"
           else
             PROXY_DESC="代理内核为 **Concord**（Nikki RS 外壳，TPROXY）。"
-            DEFAULT_OFF_DESC="Nikki RS（Concord / TPROXY）、Zashboard 面板（内置固定版）、大陆 IP 绕过与定时更新、EasyTier（含极简 LuCI，不预置 \`config.toml\`）、定时重启与定时清日志、SQM（\`sqm-scripts-nss\` + \`nss-zk.qos\`）、ttyd。"
+            DEFAULT_OFF_DESC="Nikki RS（Concord / TPROXY）、Zashboard 面板（内置固定版）、大陆 IP 绕过与定时更新、EasyTier（含极简 LuCI，不预置 \`config.toml\`）、SQM（\`sqm-scripts-nss\` + \`nss-zk.qos\`）、ttyd。"
           fi
           cat > ./RELEASE_BODY.md <<EOF
           ## Redmi AX6 固件（LibWrt 25.12-nss，NSS 硬件加速）
