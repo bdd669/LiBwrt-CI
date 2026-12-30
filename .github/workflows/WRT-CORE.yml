@@ -311,6 +311,7 @@ jobs:
             make toolchain/install -j$(nproc)
           fi
           make package/feeds/luci/luci-base/host/compile -j$(nproc) V=s
+          make -r -C package/libs/toolchain TOPDIR="$PWD" compile V=s
           make -r -C package/concord TOPDIR="$PWD" compile V=s
           make -r -C package/OpenWrt-nikki-rs/nikki-rs TOPDIR="$PWD" compile V=s
           make -r -C package/OpenWrt-nikki-rs/luci-app-nikki-rs TOPDIR="$PWD" compile V=s
