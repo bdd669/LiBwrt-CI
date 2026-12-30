@@ -240,26 +240,42 @@ jobs:
           $GITHUB_WORKSPACE/Scripts/Settings.sh
           $GITHUB_WORKSPACE/.github/scripts/prepare-build-host.sh
 
+          if [ "${WRT_NO_PROXY:-false}" = "true" ]; then
+            sed -i -E '/^CONFIG_PACKAGE_(luci-app-nikki-rs|nikki-rs|concord|zashboard|luci-i18n-nikki-rs-zh-cn)=y$/d' .config
+            cat >> .config <<'NOPROXY_EOF'
+# CONFIG_PACKAGE_luci-app-nikki-rs is not set
+# CONFIG_PACKAGE_nikki-rs is not set
+# CONFIG_PACKAGE_concord is not set
+# CONFIG_PACKAGE_zashboard is not set
+# CONFIG_PACKAGE_luci-i18n-nikki-rs-zh-cn is not set
+NOPROXY_EOF
+          fi
+
           make defconfig -j$(nproc) && make clean -j$(nproc)
 
           # defconfig 后最小配置自检（TEST 与正式编译均生效）
-          for REQ in \
-            CONFIG_TARGET_MULTI_PROFILE=y \
-            CONFIG_TARGET_DEVICE_qualcommax_ipq807x_DEVICE_redmi_ax6-stock=y \
-            CONFIG_PACKAGE_concord=y \
-            CONFIG_PACKAGE_zashboard=y \
-            CONFIG_PACKAGE_unzip=y \
-            CONFIG_PACKAGE_nikki-rs=y \
-            CONFIG_PACKAGE_luci-app-nikki-rs=y \
-            CONFIG_PACKAGE_easytier=y \
-            CONFIG_PACKAGE_luci-app-easytier=y \
-            CONFIG_PACKAGE_luci-app-ax6-maint=y \
-            CONFIG_PACKAGE_sqm-scripts-nss=y \
-            CONFIG_PACKAGE_kmod-nss-ifb=y \
-            CONFIG_PACKAGE_luci-app-cpufreq=y \
-            CONFIG_PACKAGE_yq=y; do
+          BASE_REQS="CONFIG_TARGET_MULTI_PROFILE=y
+            CONFIG_TARGET_DEVICE_qualcommax_ipq807x_DEVICE_redmi_ax6-stock=y
+            CONFIG_PACKAGE_unzip=y
+            CONFIG_PACKAGE_easytier=y
+            CONFIG_PACKAGE_luci-app-easytier=y
+            CONFIG_PACKAGE_luci-app-ax6-maint=y
+            CONFIG_PACKAGE_sqm-scripts-nss=y
+            CONFIG_PACKAGE_kmod-nss-ifb=y
+            CONFIG_PACKAGE_luci-app-cpufreq=y
+            CONFIG_PACKAGE_yq=y"
+          for REQ in $BASE_REQS; do
             grep -q "^${REQ}$" .config || { echo "ERROR: .config 缺少必选项 ${REQ}" >&2; exit 1; }
           done
+          if [ "${WRT_NO_PROXY:-false}" = "true" ]; then
+            for NO_PKG in concord zashboard nikki-rs luci-app-nikki-rs luci-i18n-nikki-rs-zh-cn; do
+              ! grep -q "^CONFIG_PACKAGE_${NO_PKG}=y$" .config || { echo "ERROR: NO_PROXY 模式不应包含 ${NO_PKG}" >&2; exit 1; }
+            done
+          else
+            for REQ in CONFIG_PACKAGE_concord=y CONFIG_PACKAGE_zashboard=y CONFIG_PACKAGE_nikki-rs=y CONFIG_PACKAGE_luci-app-nikki-rs=y; do
+              grep -q "^${REQ}$" .config || { echo "ERROR: .config 缺少必选项 ${REQ}" >&2; exit 1; }
+            done
+          fi
           ! grep -q '^CONFIG_PACKAGE_clash-rs=y$' .config || { echo "ERROR: .config 不应包含 clash-rs" >&2; exit 1; }
           ! grep -qi '^CONFIG_PACKAGE_.*turboacc.*=y$' .config || { echo "ERROR: .config 严禁启用 Turbo ACC" >&2; exit 1; }
 
