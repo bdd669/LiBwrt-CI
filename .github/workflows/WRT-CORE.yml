@@ -258,7 +258,6 @@ jobs:
             CONFIG_PACKAGE_unzip=y
             CONFIG_PACKAGE_easytier=y
             CONFIG_PACKAGE_luci-app-easytier=y
-            CONFIG_PACKAGE_luci-app-ax6-maint=y
             CONFIG_PACKAGE_sqm-scripts-nss=y
             CONFIG_PACKAGE_kmod-nss-ifb=y
             CONFIG_PACKAGE_luci-app-cpufreq=y

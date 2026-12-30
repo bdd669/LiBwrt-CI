@@ -16,21 +16,15 @@ for f in "$ROOT"/.github/scripts/*.sh; do
 	[ -f "$f" ] && bash -n "$f"
 done
 sh -n "$ROOT/Config/easytier/files/etc/init.d/easytier"
-sh -n "$ROOT/Config/luci-app-ax6-maint/root/etc/init.d/ax6-maint"
-sh -n "$ROOT/Config/luci-app-ax6-maint/root/usr/libexec/ax6-maint/reboot.sh"
-sh -n "$ROOT/Config/luci-app-ax6-maint/root/usr/libexec/ax6-maint/clear-logs.sh"
 if command -v node >/dev/null 2>&1; then
 	node --check "$ROOT/Config/luci-app-easytier/htdocs/luci-static/resources/view/easytier/index.js"
-	node --check "$ROOT/Config/luci-app-ax6-maint/htdocs/luci-static/resources/view/ax6-maint/index.js"
 fi
 echo '  OK'
 
 echo '[2/6] JSON 语法检查'
 for jf in \
 	"$ROOT/Config/luci-app-easytier/root/usr/share/luci/menu.d/luci-app-easytier.json" \
-	"$ROOT/Config/luci-app-easytier/root/usr/share/rpcd/acl.d/luci-app-easytier.json" \
-	"$ROOT/Config/luci-app-ax6-maint/root/usr/share/luci/menu.d/luci-app-ax6-maint.json" \
-	"$ROOT/Config/luci-app-ax6-maint/root/usr/share/rpcd/acl.d/luci-app-ax6-maint.json"; do
+	"$ROOT/Config/luci-app-easytier/root/usr/share/rpcd/acl.d/luci-app-easytier.json"; do
 	jq empty "$jf"
 done
 echo '  OK'
@@ -61,17 +55,8 @@ grep -q 'rm -f "\$\${IPKG_INSTROOT}"/etc/rc.d/S\*easytier' "$ROOT/Config/easytie
 grep -q 'procd_set_param respawn 3600 5 5' "$ROOT/Config/easytier/files/etc/init.d/easytier"
 ! grep -q 'procd_set_param respawn 3600 5 0' "$ROOT/Config/easytier/files/etc/init.d/easytier"
 
-# ax6-maint 默认全关、声明 conffiles、保留 S98ax6-maint 以注册 procd reload trigger（严禁 postinst 删符号）
-awk '
-  /^config reboot/ { sec="reboot"; next }
-  /^config logclear/ { sec="logclear"; next }
-  /^[ \t]*option enabled/ { val[sec]=$3 }
-  END {
-    if (val["reboot"] != "\0470\047" || val["logclear"] != "\0470\047") exit 1
-  }
-' "$ROOT/Config/luci-app-ax6-maint/root/etc/config/ax6-maint"
-grep -q '^/etc/config/ax6-maint$' "$ROOT/Config/luci-app-ax6-maint/Makefile"
-! grep -q 'S\*ax6-maint' "$ROOT/Config/luci-app-ax6-maint/Makefile"
+# ax6-maint 已移除
+[ ! -d "$ROOT/Config/luci-app-ax6-maint" ]
 
 # SQM 出厂默认补丁检查：script=nss-zk.qos、interface=wan、速率=0、enabled=0
 SQM_DEF_PATCH="$ROOT/Config/patches/sqm-scripts-defaults.patch"
@@ -98,7 +83,7 @@ grep -q '^CONFIG_PACKAGE_luci-app-cpufreq=y$' "$ROOT/Config/GENERAL.txt"
 grep -q '^CONFIG_PACKAGE_uboot-envtools=y$' "$ROOT/Config/GENERAL.txt"
 grep -q '^CONFIG_PACKAGE_easytier=y$' "$ROOT/Config/GENERAL.txt"
 grep -q '^CONFIG_PACKAGE_luci-app-easytier=y$' "$ROOT/Config/GENERAL.txt"
-grep -q '^CONFIG_PACKAGE_luci-app-ax6-maint=y$' "$ROOT/Config/GENERAL.txt"
+! grep -q '^CONFIG_PACKAGE_luci-app-ax6-maint=y$' "$ROOT/Config/GENERAL.txt"
 ! grep -q '^CONFIG_PACKAGE_libstdcpp=y$' "$ROOT/Config/GENERAL.txt"
 for DROP_NFT in arp bridge connlimit dup-inet netdev queue xfrm; do
 	! grep -q "^CONFIG_PACKAGE_kmod-nft-${DROP_NFT}=y$" "$ROOT/Config/GENERAL.txt"

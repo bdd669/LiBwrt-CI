@@ -111,11 +111,6 @@ cp -rf "$REPO_ROOT/Config/concord" ./package/concord
 cp -rf "$REPO_ROOT/Config/zashboard" ./package/zashboard
 [ -f ./package/zashboard/Makefile ] || { echo "ERROR: 缺少 Config/zashboard/Makefile" >&2; exit 1; }
 
-# 定时重启/定时清日志维护包（默认全关）
-rm -rf ./package/luci-app-ax6-maint
-cp -rf "$REPO_ROOT/Config/luci-app-ax6-maint" ./package/luci-app-ax6-maint
-[ -f ./package/luci-app-ax6-maint/Makefile ] || { echo "ERROR: 缺少 Config/luci-app-ax6-maint/Makefile" >&2; exit 1; }
-
 # easytier 使用仓库内自维护包 + 极简 LuCI；默认跟随最新 Release 并更新版本与 asset SHA256
 ET_VER="2.7.2"
 ET_HASH="61e122eb92a778f8128629ebf4e606ba9f16adf1ca734e0b8a120cef0cd22234"

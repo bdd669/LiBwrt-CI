@@ -12,12 +12,12 @@ CONFIG_KERNEL_KALLSYMS=n
 CONFIG_KERNEL_DEBUG_INFO=n
 CONFIG_KERNEL_DEBUG_INFO_BTF=n
 
-# NSS 硬件转发/ECM 与 ath11k 驱动（2.4G AHB + 5G PCI）
+# NSS 硬件转发/ECM 与 ath11k 驱动（AX6 为 2.4G/5G AHB 内置射频，排除冗余 PCI 驱动）
 CONFIG_PACKAGE_kmod-qca-nss-drv=y
 CONFIG_PACKAGE_kmod-qca-nss-ecm=y
 CONFIG_PACKAGE_kmod-ath11k=y
 CONFIG_PACKAGE_kmod-ath11k-ahb=y
-CONFIG_PACKAGE_kmod-ath11k-pci=y
+CONFIG_PACKAGE_kmod-ath11k-pci=n
 
 # nftables 与隧道内核模块
 CONFIG_PACKAGE_kmod-dsa=y
@@ -73,13 +73,12 @@ CONFIG_LUCI_LANG_zh_Hans=y
 # 证书信任链（不预置自签 HTTPS，默认保持上游 HTTP）
 CONFIG_PACKAGE_ca-bundle=y
 
-# 编译进固件的内置应用（ttyd 与定时维护均默认关闭，其余按需启用）
+# 编译进固件的内置应用（ttyd 默认关闭，其余按需启用）
 CONFIG_PACKAGE_autocore=y
 CONFIG_PACKAGE_luci-app-ttyd=y
 CONFIG_PACKAGE_ttyd=y
 CONFIG_PACKAGE_luci-app-cpufreq=y
 CONFIG_PACKAGE_cpufreq=y
-CONFIG_PACKAGE_luci-app-ax6-maint=y
 
 # 不启用的界面与系统增强组件
 # 注：bootstrap/shellsync 会被上游依赖拉回为 y，losetup/automount 等会拉回为 m，此处仅保留显式不选声明
@@ -149,3 +148,9 @@ CONFIG_PACKAGE_libncurses6=n
 CONFIG_PACKAGE_dmesg=n
 CONFIG_PACKAGE_losetup=n
 CONFIG_PACKAGE_kmod-nf-nathelper=n
+CONFIG_PACKAGE_block-mount=n
+CONFIG_PACKAGE_wget-ssl=n
+CONFIG_PACKAGE_kmod-net-selftests=n
+CONFIG_PACKAGE_kmod-phy-aquantia=n
+CONFIG_PACKAGE_kmod-pptp=n
+CONFIG_PACKAGE_kmod-mppe=n
