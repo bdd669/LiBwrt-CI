@@ -65,6 +65,11 @@ grep -q "0x1ed6" "$NIKKI_RS_DIR/nikki-rs/files/ucode/hijack.ut" || { echo "ERROR
 ! grep -q "push(bypass_fwmark, { mark: tproxy_fw_mark" "$NIKKI_RS_DIR/nikki-rs/files/ucode/hijack.ut" || { echo "ERROR: hijack.ut 严禁把 tproxy_fw_mark 加入 bypass_fwmark" >&2; exit 1; }
 ! grep -q "value('concord')" "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js" || { echo "ERROR: profile.js UA 下拉含 concord" >&2; exit 1; }
 ! grep -q "value('concord')" "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js" || { echo "ERROR: mixin.js UA 下拉含 concord" >&2; exit 1; }
+! grep -q -- '--oauth2-bearer' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs" || { echo "ERROR: luci.nikki-rs api 仍把密钥暴露在命令行" >&2; exit 1; }
+grep -q 'curl -K ' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs" || { echo "ERROR: luci.nikki-rs api 未使用 curl -K 配置文件" >&2; exit 1; }
+grep -q 'acquire_lock' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: nikki-rs.init 缺少并发锁" >&2; exit 1; }
+grep -q '=== start ' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: nikki-rs.init 缺少 core.log 启动分隔行" >&2; exit 1; }
+grep -q 'isLoopback' "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js" || { echo "ERROR: openDashboard 缺少 127.0.0.1 回环提示保护" >&2; exit 1; }
 echo "已强校验并应用 Nikki RS Concord 适配补丁: $NIKKI_RS_DIR"
 
 # 2. 替换为 AX6 fork 优化版 nss-zk.qos（去除 tc 不支持的 ECN 传参报错噪音）

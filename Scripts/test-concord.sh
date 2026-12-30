@@ -269,6 +269,14 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	! grep -q "value('concord')" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js"
 	! grep -q "value('concord')" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js"
 	grep -q "o.default = 'clash.meta';" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js"
+	! grep -q -- '--oauth2-bearer' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs"
+	grep -q 'curl -K ' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs"
+	! grep -q '"luci.nikki-rs": \[ "\*" \]' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/acl.d/luci-app-nikki-rs.json"
+	grep -q 'acquire_lock' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'cleanup 1' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'log "App" "Stopped."' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q '=== start ' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'isLoopback' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js"
 	if grep -rnF '(?:' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode"; then
 		echo "ERROR: ucode 文件中存在 POSIX ERE 不支持的 (?: 非捕获分组" >&2
 		exit 1
