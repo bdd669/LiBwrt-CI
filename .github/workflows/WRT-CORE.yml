@@ -291,8 +291,8 @@ jobs:
             make toolchain/install -j$(nproc)
           fi
           make package/feeds/luci/luci-base/host/compile -j$(nproc) V=s
-          make package/OpenWrt-nikki-rs/nikki-rs/compile -j$(nproc) V=s
-          make package/OpenWrt-nikki-rs/luci-app-nikki-rs/compile -j$(nproc) V=s
+          make -r -C package/OpenWrt-nikki-rs/nikki-rs TOPDIR="$PWD" compile V=s
+          make -r -C package/OpenWrt-nikki-rs/luci-app-nikki-rs TOPDIR="$PWD" compile V=s
 
       - name: Collect Build Reports
         if: ${{ !inputs.WRT_TEST && !inputs.WRT_PACKAGES_ONLY && always() }}
