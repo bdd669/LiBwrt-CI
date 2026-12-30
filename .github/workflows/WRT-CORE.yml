@@ -242,13 +242,12 @@ jobs:
 
           if [ "${WRT_NO_PROXY:-false}" = "true" ]; then
             sed -i -E '/^CONFIG_PACKAGE_(luci-app-nikki-rs|nikki-rs|concord|zashboard|luci-i18n-nikki-rs-zh-cn)=y$/d' .config
-            cat >> .config <<'NOPROXY_EOF'
-# CONFIG_PACKAGE_luci-app-nikki-rs is not set
-# CONFIG_PACKAGE_nikki-rs is not set
-# CONFIG_PACKAGE_concord is not set
-# CONFIG_PACKAGE_zashboard is not set
-# CONFIG_PACKAGE_luci-i18n-nikki-rs-zh-cn is not set
-NOPROXY_EOF
+            printf '%s\n' \
+              '# CONFIG_PACKAGE_luci-app-nikki-rs is not set' \
+              '# CONFIG_PACKAGE_nikki-rs is not set' \
+              '# CONFIG_PACKAGE_concord is not set' \
+              '# CONFIG_PACKAGE_zashboard is not set' \
+              '# CONFIG_PACKAGE_luci-i18n-nikki-rs-zh-cn is not set' >> .config
           fi
 
           make defconfig -j$(nproc) && make clean -j$(nproc)
