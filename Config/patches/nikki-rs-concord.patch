@@ -1562,10 +1562,10 @@ index 6458f1a..0c899e1 100644
 +	const easytier_conf = readfile('/etc/easytier/config.toml');
 +	if (easytier_conf != null) {
 +		for (let line in split(easytier_conf, '\n')) {
-+			let m = match(trim(line), /^ipv4\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(?:\/([0-9]+))?"/);
++			let m = match(trim(line), /^ipv4\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(\/([0-9]+))?"/);
 +			if (m != null) {
 +				let octets = split(m[1], '.');
-+				let plen = m[2] != null ? int(m[2]) : 24;
++				let plen = m[3] != null ? int(m[3]) : 24;
 +				if (length(octets) == 4 && plen >= 0 && plen <= 32) {
 +					let ipn = (int(octets[0]) << 24) | (int(octets[1]) << 16) | (int(octets[2]) << 8) | int(octets[3]);
 +					let mask = plen == 0 ? 0 : ((0xFFFFFFFF << (32 - plen)) & 0xFFFFFFFF);

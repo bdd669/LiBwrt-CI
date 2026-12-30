@@ -100,6 +100,20 @@ grep -q 'easytier_ip' "$PATCH"
 grep -q '11010' "$PATCH"
 grep -q "option api_secret ''" "$PATCH"
 grep -q "option api_listen '127.0.0.1:9999'" "$PATCH"
+# ucode 使用 POSIX ERE (regcomp REG_EXTENDED)，严禁非捕获分组 (?:
+if grep -qF '(?:' "$PATCH"; then
+	echo "ERROR: 补丁中存在 ucode POSIX ERE 不支持的 (?: 非捕获分组" >&2
+	grep -nF '(?:' "$PATCH" >&2
+	exit 1
+fi
+for UF in "$ROOT"/Config/luci-app-*/root/usr/share/rpcd/ucode/*; do
+	[ -f "$UF" ] || continue
+	if grep -qF '(?:' "$UF"; then
+		echo "ERROR: $UF 存在 ucode POSIX ERE 不支持的 (?: 非捕获分组" >&2
+		grep -nF '(?:' "$UF" >&2
+		exit 1
+	fi
+done
 echo '  OK'
 
 echo '[4/6] 补丁后 Nikki RS 语法、默认全关与 DNS 合法组合校验'
@@ -162,11 +176,15 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 			node --check "$jf"
 		done
 	fi
-	# 校验无 procd respawn、无 dnsmasq 触碰、无 clash-rs 页面文案残留
+	# 校验无 procd respawn、无 dnsmasq 触碰、无 clash-rs 页面文案残留、ucode 无 (?: 非捕获分组
 	! grep -q 'procd_set_param respawn' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	! grep -q 'dnsmasq' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po"
+	if grep -rnF '(?:' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode"; then
+		echo "ERROR: ucode 文件中存在 POSIX ERE 不支持的 (?: 非捕获分组" >&2
+		exit 1
+	fi
 	echo '  OK'
 else
 	echo '  SKIP: 未设置 WRT_DIR 或 NIKKI_RS_SRC'
