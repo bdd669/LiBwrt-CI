@@ -1,7 +1,7 @@
-# Nikki Concord 实验线（`exp/nikki-concord`）
+# Nikki Concord 路线记录（现已演进为 `v1.0`）
 
-> 目标：复用 Nikki RS 的 UCI/LuCI/nftables/TPROXY 外壳，把代理核心从 `clash-rs` 换成官方 Concord，做一个**默认关闭、不预置订阅/密钥、不切 TUN auto-redirect**的最小实验固件。  
-> 稳定线 `exp/nikki-rs` / `main` 不受影响；本轮只做本地改动，未 push、未触发 Actions、未刷机、未改路由器。
+> **版本号说明**：当前开发版本已统一改名为 **`v1.0`**（开发分支沿用 `exp/v13`，后续版本号从 `v1.0` 往上递增，Release tag `v1.0`、标题 `Redmi AX6 v1.0`），不再沿用早期小模型阶段的 `v11`/`v12`/`v13` 与 `r` 编号。下文保留 `exp/nikki-concord` 实验期及旧编号（如旧编号 `v11`/`r38`、`v12.0`/`r46`）的原始测试记录以便溯源。  
+> 目标：复用 Nikki RS 的 UCI/LuCI/nftables/TPROXY 外壳，把代理核心从 `clash-rs` 换成官方 Concord，做一个**默认关闭、不预置订阅/密钥、不切 TUN auto-redirect**的极简固件。
 
 ## 1. 上游 Concord 核对（实测 + 来源）
 
@@ -72,7 +72,7 @@ bash Scripts/test-concord.sh
 - Concord x86_64（Alpine musl 运行库）验证：rcode profile `-t` 通过、smart profile `-t` 通过、relay profile 明确失败、`-t -c` 与 `run -d -c` 参数行为符合补丁。
 - **未做**：未编译 OpenWrt 固件（`wrt` 树不在本机）；`nikki-rs` 的 nftables/TPROXY 与正式固件路径需 TEST/正式固件实测。
 
-### AX6 aarch64 实机裸跑（v11/r38 上 /tmp 临时测试，未改 UCI/未刷机）
+### AX6 aarch64 实机裸跑（旧编号 v11/r38 上 /tmp 临时测试，未改 UCI/未刷机）
 
 - 二进制：官方 `concord-v0.1.1.3-aarch64-unknown-linux-musl`，sha256 `05bb3193f2be25218bdc68857bb457c1333444fcf826c213e30964d8f2698a12`；`--version`→`0.1.1`。
 - 运行库：路由器缺少 libstdc++/libgcc，需将 Alpine aarch64 的 `libstdc++.so.6`、`libgcc_s.so.1` 放到 `/tmp/lib` 并设 `LD_LIBRARY_PATH`（固件中由 `+libstdcpp +libgcc` 提供）。

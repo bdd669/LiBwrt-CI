@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# AX6 v13 静态自检脚本（本地与 CI 共用）：脚本语法、JSON、默认全关、DNS 合法组合、红线约束、面板校验。
+# AX6 v1.0 静态自检脚本（本地与 CI 共用）：脚本语法、JSON、默认全关、DNS 合法组合、红线约束、面板校验。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

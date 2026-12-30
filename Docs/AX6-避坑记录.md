@@ -2,7 +2,7 @@
 
 本文记录本仓库历次踩坑、已修复 bug、实测结论与维护注意事项，供后续维护者/刷机者避坑。  
 目标设备：Redmi AX6（IPQ8071，`qualcommax/ipq807x`，`redmi_ax6-stock`，大分区 SMEM）。  
-当前实验分支：`exp/nikki-rs`（代理插件尝试 Nikki RS / clash-rs）。
+**当前开发版本：`v1.0`**（开发分支 `exp/v13`，代理方案为 Nikki RS 外壳 + Concord 内核）。自 `v1.0` 起重新统一版本号（Release tag `v1.0`、标题 `Redmi AX6 v1.0`），不再使用早期小模型阶段的 `v11`/`v12`/`v13` 与 `r` 编号；下文中出现的历史版本保留原名并属旧编号记录。
 
 ---
 
@@ -142,12 +142,12 @@
 
 ---
 
-## 五、Nikki RS 实验构建记录
+## 五、Nikki RS 实验构建记录（旧编号归档）
 
 - 分支：`exp/nikki-rs`
 - 最终完整编译 run：`52527018292`（成功）
-- Release：`v2026.12.29-r38`
-- 固件体积：sysupgrade 旧版（v2026.12.27）48,118,031 字节 → 新版 38,441,231 字节（约 -9.7MB / -20%）
+- Release：`v2026.12.29-r38`（旧编号 v11 / r38）
+- 固件体积：sysupgrade 旧版（旧编号 `v2026.12.27`）48,118,031 字节 → 新版 38,441,231 字节（约 -9.7MB / -20%）
 - `.config` 已确认：`luci-light=y`、`luci=m`、`luci-app-package-manager=m`、`dropbear=m`、`nikki-rs=y`、`clash-rs=y`、`luci-app-nikki-rs=y`、`yq=y`；旧 `nikki`/`mihomo-meta` 未选中
 - LuCI 插件清单：`luci-app-cpufreq`、`luci-app-firewall`、`luci-app-nikki-rs`、`luci-app-sqm`、`luci-app-ttyd`、`luci-theme-argon`、`luci-theme-bootstrap`
 - 刷机后待验证：你的 Clash/Clash YAML 订阅在 `clash-rs` 下节点协议与策略组兼容性、`clash-rs` 实际 RSS vs 旧 mihomo 约 74MB、Nikki RS 的 TPROXY/DNS 规则与 EasyTier 共存

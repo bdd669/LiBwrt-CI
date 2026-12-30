@@ -28,6 +28,10 @@ on:
       WRT_SOURCE:
         required: true
         type: string
+      WRT_VERSION:
+        required: false
+        default: '1.0'
+        type: string
       WRT_PACKAGE:
         required: false
         type: string
@@ -49,6 +53,7 @@ env:
   WRT_REPO: ${{inputs.WRT_REPO}}
   WRT_BRANCH: ${{inputs.WRT_BRANCH}}
   WRT_SOURCE: ${{inputs.WRT_SOURCE}}
+  WRT_VERSION: ${{inputs.WRT_VERSION}}
   WRT_PACKAGE: ${{inputs.WRT_PACKAGE}}
   WRT_TEST: ${{inputs.WRT_TEST}}
 
@@ -106,12 +111,18 @@ jobs:
           WRT_CACHE_PREFIX="wrt-$WRT_CACHE_SOURCE-$WRT_CACHE_BRANCH-$WRT_CACHE_TARGET"
           WRT_WIFI=$(grep -oE 'WIFI-(YES|NO)$' <<< "${WRT_CONFIG^^}" || true); WRT_WIFI=${WRT_WIFI:-none}
 
+          WRT_VER="${WRT_VERSION:-1.0}"
+          WRT_VER="${WRT_VER#v}"
+          if ! [[ "$WRT_VER" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9._-]+)?$ ]]; then
+            echo "ERROR: 非法版本号 WRT_VERSION=$WRT_VERSION（示例：1.0 或 1.1）" >&2
+            exit 1
+          fi
+
           {
             echo "WRT_INFO=${WRT_SOURCE%%/*}"
             echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}"
-            WRT_VER=$(TZ=UTC-8 date +"%Y.%m.%d")
             echo "WRT_VER=$WRT_VER"
-            echo "WRT_TAG=v$WRT_VER-r${{ github.run_number }}"
+            echo "WRT_TAG=v$WRT_VER"
             echo "WRT_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")"
             echo "WRT_CACHE_PREFIX=$WRT_CACHE_PREFIX"
             echo "WRT_CACHE_TARGET=$WRT_CACHE_TARGET"

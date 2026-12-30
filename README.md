@@ -2,6 +2,8 @@
 
 面向 **Redmi AX6**（IPQ8071 / `qualcommax/ipq807x` / `redmi_ax6-stock`）的极简主路由固件构建仓库：基于 [LibWrt](https://github.com/LiBwrt/LibWrt) `25.12-nss`，启用 Qualcomm NSS 硬件加速，仅手动触发编译。
 
+> **当前开发版本：`v1.0`**（位于开发分支 `exp/v13`）。自 `v1.0` 起重新统一版本号，后续按 `v1.0`、`v1.1`…递增，Release 使用 tag `v1.0`、标题 `Redmi AX6 v1.0`，不再沿用早期小模型阶段的 `v11`/`v12`/`v13` 与 `r` 编号；历史文档与旧 Release 保留原名并注明旧编号。
+
 历次排障与硬件注意点见 [Docs/AX6-避坑记录.md](Docs/AX6-避坑记录.md) 与 [Docs/Nikki-Concord实验.md](Docs/Nikki-Concord实验.md)。
 
 ## 核心定位与原则
@@ -42,13 +44,13 @@ bash Scripts/test-concord.sh
 # 仅生成 .config 与执行 CI 静态自检（不编译固件）
 gh workflow run QCA-ALL.yml --ref <branch> -f TEST=true
 
-# 正式编译固件（请确认后再触发）
-gh workflow run QCA-ALL.yml --ref <branch>
+# 正式编译并发布 Release（默认版本号 1.0 → tag v1.0、标题 Redmi AX6 v1.0；请确认后再触发）
+gh workflow run QCA-ALL.yml --ref <branch> -f VERSION=1.0
 ```
 
 ## 产物与校验
 
-每次正式构建以 `upload/` 为单一数据源生成 `SHA256SUMS` 并上传 `upload/*`：
+每次正式构建按 `v<VERSION>` 打 tag（如 `v1.0`、标题 `Redmi AX6 v1.0`），以 `upload/` 为单一数据源生成 `SHA256SUMS` 并上传 `upload/*`：
 - `*redmi_ax6-stock-squashfs-sysupgrade*.bin`：日常升级镜像（SMEM 动态分区，兼容大分区 U-Boot）。
 - `*redmi_ax6-stock-squashfs-factory*.ubi`：U-Boot 首刷 / 恢复镜像（刷 U-Boot 前请务必备份 ART 分区）。
 - `*.manifest` / `*.buildinfo` / `Config-*.txt`：包清单、构建信息与完整 `.config`。
