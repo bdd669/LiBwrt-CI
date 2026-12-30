@@ -262,6 +262,8 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	grep -q 'trap reload_core HUP' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
 	grep -q 'LIFECYCLE_LOG_PATH' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
 	grep -q 'config apply failed' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'with(select(.dns2 == null); del(.dns2))' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
+	grep -q 'with(select(.ecmp == null); del(.ecmp))' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q "mark: '0x1ed6'" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/hijack.ut"
 	! grep -q "push(bypass_fwmark, { mark: tproxy_fw_mark" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/hijack.ut"
 	! grep -q "value('concord')" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js"

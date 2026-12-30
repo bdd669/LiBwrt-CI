@@ -416,7 +416,7 @@ index fdae483..88d12e0 100644
  		args: { method: 'method', path: 'path', query: 'query', body: 'body' },
  		call: function(req) {
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..8ec936b 100644
+index 125b49a..436f8b6 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -424,7 +424,7 @@ index 125b49a..8ec936b 100644
  PKG_NAME:=nikki-rs
  PKG_VERSION:=1.0.9
 -PKG_RELEASE:=1
-+PKG_RELEASE:=3
++PKG_RELEASE:=4
  
  PKG_LICENSE:=GPL3.0+
  PKG_MAINTAINER:=Joseph Mory <morytyann@gmail.com>
@@ -800,7 +800,7 @@ index 9392b81..94a8a8c 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..5f44e38 100644
+index 86a53c7..42fd27f 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -822,6 +822,15 @@ index 86a53c7..5f44e38 100644
  extra_command 'clear_logs' 'Clear logs if size exceeds the limit'
  
  boot_func() {
+@@ -113,7 +116,7 @@ mixin_profile() (
+ 	else
+ 		set -- "$RUN_PROFILE_PATH" "$mixin_tmpdir/mixin.yaml"
+ 	fi
+-	yq -M -i eval-all '... comments="" | . as $item ireduce ({}; . as $acc | ($acc * $item) | .dns2 = ($item.dns2 // $acc.dns2) | .ecmp = ($item.ecmp // $acc.ecmp) | ."nikki-proxies" = (($acc."nikki-proxies" // []) + ($item."nikki-proxies" // [])) | ."nikki-proxy-groups" = (($acc."nikki-proxy-groups" // []) + ($item."nikki-proxy-groups" // [])) | ."nikki-rules" = (($acc."nikki-rules" // []) + ($item."nikki-rules" // [])) ) | .proxies = .nikki-proxies + .proxies | del(.nikki-proxies) | .proxy-groups = .nikki-proxy-groups + .proxy-groups | del(.nikki-proxy-groups) | .rules = .nikki-rules + .rules | del(.nikki-rules) | explode(.)' "$@" 2>> "$APP_LOG_PATH" || exit 1
++	yq -M -i eval-all '... comments="" | . as $item ireduce ({}; . as $acc | ($acc * $item) | .dns2 = ($item.dns2 // $acc.dns2) | .ecmp = ($item.ecmp // $acc.ecmp) | ."nikki-proxies" = (($acc."nikki-proxies" // []) + ($item."nikki-proxies" // [])) | ."nikki-proxy-groups" = (($acc."nikki-proxy-groups" // []) + ($item."nikki-proxy-groups" // [])) | ."nikki-rules" = (($acc."nikki-rules" // []) + ($item."nikki-rules" // [])) ) | with(select(.dns2 == null); del(.dns2)) | with(select(.ecmp == null); del(.ecmp)) | .proxies = .nikki-proxies + .proxies | del(.nikki-proxies) | .proxy-groups = .nikki-proxy-groups + .proxy-groups | del(.nikki-proxy-groups) | .rules = .nikki-rules + .rules | del(.nikki-rules) | explode(.)' "$@" 2>> "$APP_LOG_PATH" || exit 1
+ 	if [ "$ecmp_node" = 1 ]; then
+ 		ucode -S "$ECMP_UC" "$RUN_PROFILE_PATH" "$RUN_DIR" "$ecmp_backup_dir" 2>> "$APP_LOG_PATH" || exit 1
+ 	fi
 @@ -125,6 +128,19 @@ mixin_profile() (
  			yq -M -i '(.listeners[] | select(.type == "tun")) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
  		fi

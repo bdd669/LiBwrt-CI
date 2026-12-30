@@ -50,6 +50,8 @@ grep -q '+concord' "$NIKKI_RS_DIR/nikki-rs/Makefile" || { echo "ERROR: nikki-rs 
 grep -q 'cleanup_hijack_rules' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: hijack 失败清理逻辑缺失" >&2; exit 1; }
 grep -q 'proxy-server-nameserver' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: DNS 兜底校验缺失" >&2; exit 1; }
 grep -q 'config apply failed' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: 缺少运行期 apply 拒载兜底检查" >&2; exit 1; }
+grep -q 'with(select(.dns2 == null); del(.dns2))' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: 缺少 yq dns2 null 键清理" >&2; exit 1; }
+grep -q 'with(select(.ecmp == null); del(.ecmp))' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: 缺少 yq ecmp null 键清理" >&2; exit 1; }
 grep -q 'concord --version' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs" || { echo "ERROR: LuCI 版本查询未切换为 concord" >&2; exit 1; }
 [ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-cn-ip.sh" ] || { echo "ERROR: 缺少 update-cn-ip.sh" >&2; exit 1; }
 [ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-zashboard.sh" ] || { echo "ERROR: 缺少 update-zashboard.sh" >&2; exit 1; }
