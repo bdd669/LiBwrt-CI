@@ -1,0 +1,20 @@
+{
+	"luci-app-ax6-maint": {
+		"description": "Grant access to scheduled reboot and log cleanup settings",
+		"read": {
+			"uci": [
+				"ax6-maint"
+			]
+		},
+		"write": {
+			"uci": [
+				"ax6-maint"
+			],
+			"ubus": {
+				"luci.ax6-maint": [
+					"clear_now"
+				]
+			}
+		}
+	}
+}

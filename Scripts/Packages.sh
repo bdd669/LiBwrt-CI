@@ -104,12 +104,19 @@ UPDATE_PACKAGE "argon" "jerrykuku/luci-theme-argon" "$ARGON_TAG" "" "$ARGON_SHA"
 NIKKI_RS_TAG="v1.0.9"
 NIKKI_RS_SHA="5436f9cab26808f9703f1ba5f53a1905aefa4cf7"
 UPDATE_PACKAGE "nikki-rs" "CHKayanami/OpenWrt-nikki-rs" "$NIKKI_RS_TAG" "" "$NIKKI_RS_SHA"
-# 移除上游 clash-rs 包，改用本仓库实验 Concord 核心包（Config/concord）
-rm -rf ./package/OpenWrt-nikki-rs/clash-rs ./package/concord
+# 移除上游 clash-rs 包，改用本仓库 Concord 核心包（Config/concord）与固定版 Zashboard（Config/zashboard）
+rm -rf ./package/OpenWrt-nikki-rs/clash-rs ./package/concord ./package/zashboard
 cp -rf "$REPO_ROOT/Config/concord" ./package/concord
 [ -f ./package/concord/Makefile ] || { echo "ERROR: 缺少 Config/concord/Makefile" >&2; exit 1; }
+cp -rf "$REPO_ROOT/Config/zashboard" ./package/zashboard
+[ -f ./package/zashboard/Makefile ] || { echo "ERROR: 缺少 Config/zashboard/Makefile" >&2; exit 1; }
 
-# easytier 使用仓库内自维护极简包（去 LuCI）；默认跟随最新 Release 并更新版本与 asset SHA256
+# 定时重启/定时清日志维护包（默认全关）
+rm -rf ./package/luci-app-ax6-maint
+cp -rf "$REPO_ROOT/Config/luci-app-ax6-maint" ./package/luci-app-ax6-maint
+[ -f ./package/luci-app-ax6-maint/Makefile ] || { echo "ERROR: 缺少 Config/luci-app-ax6-maint/Makefile" >&2; exit 1; }
+
+# easytier 使用仓库内自维护包 + 极简 LuCI；默认跟随最新 Release 并更新版本与 asset SHA256
 ET_VER="2.7.2"
 ET_HASH="61e122eb92a778f8128629ebf4e606ba9f16adf1ca734e0b8a120cef0cd22234"
 if [ "${TRACK_LATEST:-1}" = "1" ] && command -v gh >/dev/null 2>&1; then
@@ -133,7 +140,11 @@ fi
 rm -rf ./package/luci-app-easytier ./package/easytier
 cp -rf "$REPO_ROOT/Config/easytier" ./package/easytier
 [ -f ./package/easytier/Makefile ] || { echo "ERROR: 缺少 Config/easytier/Makefile" >&2; exit 1; }
+cp -rf "$REPO_ROOT/Config/luci-app-easytier" ./package/luci-app-easytier
+[ -f ./package/luci-app-easytier/Makefile ] || { echo "ERROR: 缺少 Config/luci-app-easytier/Makefile" >&2; exit 1; }
 sed -i -e "s|^PKG_VERSION:=.*|PKG_VERSION:=$ET_VER|" -e "s|^PKG_HASH:=.*|PKG_HASH:=$ET_HASH|" ./package/easytier/Makefile
 grep -q "^PKG_VERSION:=$ET_VER$" ./package/easytier/Makefile || { echo "ERROR: EasyTier 版本写入失败" >&2; exit 1; }
 grep -q "^PKG_HASH:=$ET_HASH$" ./package/easytier/Makefile || { echo "ERROR: EasyTier SHA256 写入失败" >&2; exit 1; }
-echo "已选择上游版本: argon=$ARGON_TAG nikki-rs=$NIKKI_RS_TAG concord=0.1.1.3 easytier=$ET_VER"
+ZASH_VER=$(sed -n 's/^PKG_VERSION:=//p' ./package/zashboard/Makefile 2>/dev/null || echo unknown)
+CONCORD_VER=$(sed -n 's/^PKG_VERSION:=//p' ./package/concord/Makefile 2>/dev/null || echo unknown)
+echo "已选择上游版本: argon=$ARGON_TAG nikki-rs=$NIKKI_RS_TAG concord=$CONCORD_VER zashboard=$ZASH_VER easytier=$ET_VER"

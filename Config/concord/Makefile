@@ -7,27 +7,6 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=concord
 PKG_VERSION:=0.1.1.3
 PKG_RELEASE:=1
-
-# 上游 Release tag: v0.1.1+3；资产名使用点分隔版本（0.1.1.3）
-# 注意：aarch64 资产 SHA256 已与 concord 官方 release digest 核对。
-# 注意：OpenWrt 元数据扫描（dump）阶段 ARCH 为空；此时按 aarch64 取值，
-# 否则 $(error) 会让扫描认定本包不存在（TEST 不受影响，正式编译会缺包）。
-ifeq ($(ARCH),)
-  CONCORD_TRIPLE:=aarch64-unknown-linux-musl
-  CONCORD_SHA256:=b719544edbfd738bdb9582b32f2dc68800036606dc4ff15b57f9fc19280966a7
-else ifeq ($(ARCH),x86_64)
-  CONCORD_TRIPLE:=x86_64-unknown-linux-musl
-  CONCORD_SHA256:=1f85177be6808a7234d942f03fffb730a955ac2160d0ca9c3426abd50faae066
-else ifneq ($(filter aarch64%,$(ARCH)),)
-  CONCORD_TRIPLE:=aarch64-unknown-linux-musl
-  CONCORD_SHA256:=b719544edbfd738bdb9582b32f2dc68800036606dc4ff15b57f9fc19280966a7
-else
-  $(error Concord 预编译包仅支持 x86_64 / aarch64，当前 ARCH=$(ARCH))
-endif
-
-PKG_SOURCE:=concord-v$(PKG_VERSION)-$(CONCORD_TRIPLE).tar.gz
-PKG_SOURCE_URL:=https://github.com/concord-net/concord/releases/download/v0.1.1%2B3
-PKG_HASH:=$(CONCORD_SHA256)
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 # 上游二进制已 stripped，禁止 OpenWrt 再 strip（避免不必要改写）
@@ -37,6 +16,25 @@ PKG_MAINTAINER:=experimental (LiBwrt-CI)
 
 include $(INCLUDE_DIR)/package.mk
 
+# 上游 Release tag: v0.1.1+3；资产名使用点分隔版本（0.1.1.3）
+# ARCH 校验放在 include package.mk 之后；DUMP 扫描阶段允许 ARCH 为空或非目标架构，实际编译严格校验。
+ifeq ($(ARCH),x86_64)
+  CONCORD_TRIPLE:=x86_64-unknown-linux-musl
+  CONCORD_SHA256:=1f85177be6808a7234d942f03fffb730a955ac2160d0ca9c3426abd50faae066
+else ifneq ($(filter aarch64%,$(ARCH)),)
+  CONCORD_TRIPLE:=aarch64-unknown-linux-musl
+  CONCORD_SHA256:=b719544edbfd738bdb9582b32f2dc68800036606dc4ff15b57f9fc19280966a7
+else ifeq ($(DUMP),)
+  $(error Concord 预编译包仅支持 x86_64 / aarch64，当前 ARCH=$(ARCH))
+else
+  CONCORD_TRIPLE:=aarch64-unknown-linux-musl
+  CONCORD_SHA256:=b719544edbfd738bdb9582b32f2dc68800036606dc4ff15b57f9fc19280966a7
+endif
+
+PKG_SOURCE:=concord-v$(PKG_VERSION)-$(CONCORD_TRIPLE).tar.gz
+PKG_SOURCE_URL:=https://github.com/concord-net/concord/releases/download/v0.1.1%2B3
+PKG_HASH:=$(CONCORD_SHA256)
+
 # 预编译 musl 二进制动态依赖 libstdc++.so.6 / libgcc_s.so.1 / libc.so
 # libstdcpp 为 OpenWrt 包名；libgcc 为 GCC runtime 包（已由 target default 选中）
 define Package/concord
@@ -44,7 +42,7 @@ define Package/concord
   CATEGORY:=Network
   TITLE:=Concord proxy core (Clash-compatible, experimental)
   URL:=https://github.com/concord-net/concord
-  DEPENDS:=+libstdcpp +libgcc +ca-bundle
+  DEPENDS:=@(aarch64||x86_64) +libstdcpp +libgcc +ca-bundle
 endef
 
 define Package/concord/description

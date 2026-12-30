@@ -1,0 +1,60 @@
+#!/bin/sh /etc/rc.common
+
+START=98
+STOP=10
+USE_PROCD=1
+
+CRON_FILE="/etc/crontabs/root"
+
+sync_cron() {
+	config_load ax6-maint
+
+	local reboot_enabled reboot_cron
+	local log_enabled log_cron
+	config_get_bool reboot_enabled "reboot" "enabled" 0
+	config_get reboot_cron "reboot" "cron" "0 4 * * 1"
+	config_get_bool log_enabled "logclear" "enabled" 0
+	config_get log_cron "logclear" "cron" "30 4 * * *"
+
+	local had_entries=0
+	if [ -f "$CRON_FILE" ] && grep -q '#ax6-maint' "$CRON_FILE" 2>/dev/null; then
+		had_entries=1
+	fi
+
+	# 默认全关时不修改/创建 crontab，零开机开销
+	if [ "$reboot_enabled" = 0 ] && [ "$log_enabled" = 0 ] && [ "$had_entries" = 0 ]; then
+		return 0
+	fi
+
+	mkdir -p /etc/crontabs
+	touch "$CRON_FILE"
+	sed -i '/#ax6-maint/d' "$CRON_FILE" 2>/dev/null || true
+
+	if [ "$reboot_enabled" = 1 ] && [ -n "$reboot_cron" ]; then
+		echo "$reboot_cron /usr/libexec/ax6-maint/reboot.sh #ax6-maint reboot" >> "$CRON_FILE"
+	fi
+	if [ "$log_enabled" = 1 ] && [ -n "$log_cron" ]; then
+		echo "$log_cron /usr/libexec/ax6-maint/clear-logs.sh #ax6-maint logclear" >> "$CRON_FILE"
+	fi
+
+	/etc/init.d/cron reload >/dev/null 2>&1 || /etc/init.d/cron restart >/dev/null 2>&1 || true
+}
+
+start_service() {
+	sync_cron
+}
+
+reload_service() {
+	sync_cron
+}
+
+stop_service() {
+	if [ -f "$CRON_FILE" ] && grep -q '#ax6-maint' "$CRON_FILE" 2>/dev/null; then
+		sed -i '/#ax6-maint/d' "$CRON_FILE" 2>/dev/null || true
+		/etc/init.d/cron reload >/dev/null 2>&1 || /etc/init.d/cron restart >/dev/null 2>&1 || true
+	fi
+}
+
+service_triggers() {
+	procd_add_reload_trigger "ax6-maint"
+}

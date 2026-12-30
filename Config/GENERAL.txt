@@ -80,12 +80,13 @@ CONFIG_LUCI_LANG_zh_Hans=y
 # 证书信任链（不预置自签 HTTPS，默认保持上游 HTTP）
 CONFIG_PACKAGE_ca-bundle=y
 
-# 编译进固件的内置应用（ttyd 由包默认配置静态 enable=0 关闭，其余按需启用）
+# 编译进固件的内置应用（ttyd 与定时维护均默认关闭，其余按需启用）
 CONFIG_PACKAGE_autocore=y
 CONFIG_PACKAGE_luci-app-ttyd=y
 CONFIG_PACKAGE_ttyd=y
 CONFIG_PACKAGE_luci-app-cpufreq=y
 CONFIG_PACKAGE_cpufreq=y
+CONFIG_PACKAGE_luci-app-ax6-maint=y
 
 # 不启用的界面与系统增强组件
 # 注：bootstrap/shellsync 会被上游依赖拉回为 y，losetup/automount 等会拉回为 m，此处仅保留显式不选声明
@@ -118,13 +119,15 @@ CONFIG_PACKAGE_kmod-nss-ifb=y
 CONFIG_PACKAGE_luci-app-sqm=y
 
 # ========== 保留的代理与隧道工具 ==========
-# Nikki RS 外壳 + Concord 实验内核（exp/nikki-concord）；EasyTier 命令行版，默认不开启代理/组网
+# Nikki RS 外壳 + Concord 内核 + Zashboard（默认关）；EasyTier 核心 + 极简 LuCI（默认关、不预置配置）
 CONFIG_PACKAGE_luci-app-nikki-rs=y
 CONFIG_PACKAGE_nikki-rs=y
 CONFIG_PACKAGE_concord=y
+CONFIG_PACKAGE_zashboard=y
 CONFIG_PACKAGE_libstdcpp=y
 CONFIG_PACKAGE_yq=y
 CONFIG_PACKAGE_easytier=y
+CONFIG_PACKAGE_luci-app-easytier=y
 
 # ========== 明确不要的包 ==========
 CONFIG_PACKAGE_luci-app-upnp=n

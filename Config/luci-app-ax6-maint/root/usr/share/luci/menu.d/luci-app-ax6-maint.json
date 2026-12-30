@@ -1,0 +1,18 @@
+{
+	"admin/system/ax6-maint": {
+		"title": "定时维护",
+		"order": 85,
+		"action": {
+			"type": "view",
+			"path": "ax6-maint/index"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-ax6-maint"
+			],
+			"uci": {
+				"ax6-maint": true
+			}
+		}
+	}
+}

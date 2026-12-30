@@ -1,5 +1,367 @@
+diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js b/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js
+index 588049d..6af3852 100644
+--- a/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js
++++ b/luci-app-nikki-rs/htdocs/luci-static/resources/tools/nikki-rs.js
+@@ -64,6 +64,24 @@ const callNikkiUpdateChinaMainlandIP6 = rpc.declare({
+     expect: { '': {} }
+ });
+ 
++const callNikkiUpdateCnIP = rpc.declare({
++    object: 'luci.nikki-rs',
++    method: 'update_cn_ip',
++    expect: { '': {} }
++});
++
++const callNikkiUpdateDashboard = rpc.declare({
++    object: 'luci.nikki-rs',
++    method: 'update_dashboard',
++    expect: { '': {} }
++});
++
++const callNikkiRollbackDashboard = rpc.declare({
++    object: 'luci.nikki-rs',
++    method: 'rollback_dashboard',
++    expect: { '': {} }
++});
++
+ const callNikkiAPI = rpc.declare({
+     object: 'luci.nikki-rs',
+     method: 'api',
+@@ -193,8 +211,16 @@ return baseclass.extend({
+         return callNikkiUpdateChinaMainlandIP6();
+     },
+ 
++    updateCnIP: function () {
++        return callNikkiUpdateCnIP();
++    },
++
+     updateDashboard: function () {
+-        return callNikkiAPI('POST', '/upgrade/ui');
++        return callNikkiUpdateDashboard();
++    },
++
++    rollbackDashboard: function () {
++        return callNikkiRollbackDashboard();
+     },
+ 
+     openDashboard: async function () {
+diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js
+index c494142..a25c7c7 100644
+--- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js
++++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js
+@@ -2,6 +2,7 @@
+ 'require form';
+ 'require view';
+ 'require uci';
++'require ui';
+ 'require poll';
+ 'require tools.nikki-rs as nikki';
+ 
+@@ -35,7 +36,7 @@ return view.extend({
+ 
+         let m, s, o;
+ 
+-        m = new form.Map('nikki-rs', _('Nikki RS'), `${_('Transparent Proxy with clash-rs on OpenWrt.')} <a href="https://github.com/nikkinikki-org/OpenWrt-nikki/wiki" target="_blank">${_('How To Use')}</a>`);
++        m = new form.Map('nikki-rs', _('Nikki RS'), `${_('Transparent Proxy with Concord on OpenWrt.')} <a href="https://github.com/nikkinikki-org/OpenWrt-nikki/wiki" target="_blank">${_('How To Use')}</a>`);
+ 
+         s = m.section(form.TableSection, 'status', _('Status'));
+         s.anonymous = true;
+@@ -83,15 +84,34 @@ return view.extend({
+             o.inputstyle = 'positive';
+             o.inputtitle = _('Update Dashboard');
+             o.onclick = function () {
+-                return nikki.updateDashboard();
++                return nikki.updateDashboard().then(function (res) {
++                    if (res && res.success) {
++                        ui.addNotification(null, E('p', _('Dashboard updated and verified successfully.')), 'info');
++                    } else {
++                        ui.addNotification(null, E('p', _('Dashboard update failed and has been rolled back. Check App Log.')), 'warning');
++                    }
++                });
+             };
+-        }
+ 
+-        o = s.option(form.Button, 'open_dashboard');
+-        o.inputtitle = _('Open Dashboard');
+-        o.onclick = function () {
+-            return nikki.openDashboard();
+-        };
++            o = s.option(form.Button, 'rollback_dashboard');
++            o.inputstyle = 'reset';
++            o.inputtitle = _('Rollback Dashboard');
++            o.onclick = function () {
++                return nikki.rollbackDashboard().then(function (res) {
++                    if (res && res.success) {
++                        ui.addNotification(null, E('p', _('Dashboard rolled back successfully.')), 'info');
++                    } else {
++                        ui.addNotification(null, E('p', _('Dashboard rollback failed. Check App Log.')), 'warning');
++                    }
++                });
++            };
++
++            o = s.option(form.Button, 'open_dashboard');
++            o.inputtitle = _('Open Dashboard');
++            o.onclick = function () {
++                return nikki.openDashboard();
++            };
++        }
+ 
+         s = m.section(form.NamedSection, 'config', 'config', _('App Config'));
+ 
+diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
+index 88caeb6..cfe7eb4 100644
+--- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
++++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js
+@@ -733,24 +733,23 @@ return view.extend({
+ 
+         s.tab('external_control', _('External Control Config'));
+ 
+-        o = s.taboption('external_control', form.Flag, 'ui_internal', _('Use Internal UI'));
++        o = s.taboption('external_control', form.Flag, 'ui_internal', _('Disable External UI (Zashboard)'), _('Checked by default (Zashboard disabled). Uncheck to enable built-in Zashboard v3.30.0; empty API secret restricts listen address to 127.0.0.1.'));
+         o.rmempty = false;
+ 
+         o = s.taboption('external_control', form.Value, 'ui_path', _('UI Path'));
+-        o.placeholder = _('Unmodified');
++        o.placeholder = 'ui';
+         o.depends('ui_internal', '0');
+ 
+         o = s.taboption('external_control', form.Value, 'ui_name', _('UI Name'));
+-        o.placeholder = _('Unmodified');
++        o.placeholder = 'zashboard';
+         o.depends('ui_internal', '0');
+ 
+         o = s.taboption('external_control', form.Value, 'ui_url', _('UI Url'));
+         o.placeholder = _('Unmodified');
+-        o.value('https://github.com/Zephyruso/zashboard/releases/latest/download/dist-cdn-fonts.zip', 'Zashboard (CDN Fonts)');
+-        o.value('https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip', 'Zashboard');
+-        o.value('https://github.com/MetaCubeX/metacubexd/archive/refs/heads/gh-pages.zip', 'MetaCubeXD');
+-        o.value('https://github.com/MetaCubeX/Yacd-meta/archive/refs/heads/gh-pages.zip', 'YACD');
+-        o.value('https://github.com/MetaCubeX/Razord-meta/archive/refs/heads/gh-pages.zip', 'Razord');
++        o.value('https://github.com/Zephyruso/zashboard/releases/download/v3.30.0/dist-no-fonts.zip', 'Zashboard v3.30.0 (No Fonts, Recommended)');
++        o.value('https://github.com/Zephyruso/zashboard/releases/latest/download/dist-no-fonts.zip', 'Zashboard Latest (No Fonts)');
++        o.value('https://github.com/Zephyruso/zashboard/releases/latest/download/dist-cdn-fonts.zip', 'Zashboard Latest (CDN Fonts)');
++        o.value('https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip', 'Zashboard Latest (Full)');
+         o.depends('ui_internal', '0');
+ 
+         o = s.taboption('external_control', form.Value, 'api_listen', _('API Listen'));
+@@ -1350,7 +1349,7 @@ return view.extend({
+         so.value('clash');
+         so.value('clash.meta');
+         so.value('mihomo');
+-        so.value('clash-rs');
++        so.value('concord');
+ 
+         so = o.subsection.option(form.Value, 'file_size_limit', _('File Size Limit'));
+         so.datatype = 'uinteger';
+diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js
+index ed4218b..05a8f26 100644
+--- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js
++++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js
+@@ -79,7 +79,7 @@ return view.extend({
+         o.value('clash');
+         o.value('clash.meta');
+         o.value('mihomo');
+-        o.value('clash-rs');
++        o.value('concord');
+ 
+         o = s.option(form.ListValue, 'prefer', _('Prefer'));
+         o.default = 'remote';
+diff --git a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/proxy.js b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/proxy.js
+index c48b32d..1d7175b 100644
+--- a/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/proxy.js
++++ b/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/proxy.js
+@@ -2,6 +2,7 @@
+ 'require form';
+ 'require view';
+ 'require uci';
++'require ui';
+ 'require network';
+ 'require tools.widgets as widgets';
+ 'require tools.nikki-rs as nikki';
+@@ -177,37 +178,44 @@ return view.extend({
+ 
+         s.tab('bypass', _('Bypass'));
+ 
+-        o = s.taboption('bypass', form.Flag, 'bypass_china_mainland_ip', _('Bypass China Mainland IP'));
++        o = s.taboption('bypass', form.Flag, 'bypass_china_mainland_ip', _('Bypass China Mainland IP'), _('China Mainland IPv4 traffic bypasses Concord TPROXY and goes directly via NSS.'));
+         o.rmempty = false;
+ 
+-        o = s.taboption('bypass', form.Value, 'china_mainland_ip_url', _('China Mainland IP Download URL'));
+-        o.default = 'https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ip_list.txt';
++        o = s.taboption('bypass', form.Flag, 'bypass_china_mainland_ip6', _('Bypass China Mainland IP6'), _('China Mainland IPv6 traffic bypasses Concord TPROXY and goes directly via NSS.'));
+         o.rmempty = false;
+ 
+-        o = s.taboption('bypass', form.Button, 'update_china_mainland_ip');
++        o = s.taboption('bypass', form.Value, 'china_mainland_ip_url', _('China Mainland IP Download URL'), _('Single-source IPv4/IPv6 CIDR list automatically split into IPv4 and IPv6 nftables sets.'));
++        o.default = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.list';
++        o.rmempty = false;
++
++        o = s.taboption('bypass', form.Button, 'update_cn_ip');
+         o.inputstyle = 'positive';
+-        o.inputtitle = _('Download China Mainland IP File');
++        o.inputtitle = _('Update China Mainland IP (IPv4 & IPv6)');
+         o.onclick = function () {
+-            return nikki.updateChinaMainlandIP().then(function () {
+-                ui.addNotification(null, E('p', _('China Mainland IP file downloaded successfully.')), 'info');
++            return nikki.updateCnIP().then(function (res) {
++                if (res && res.success) {
++                    ui.addNotification(null, E('p', _('China Mainland IPv4/IPv6 lists updated and validated successfully.')), 'info');
++                } else {
++                    ui.addNotification(null, E('p', _('China Mainland IP update failed; existing rules remain unchanged.')), 'warning');
++                }
+             });
+         };
+ 
+-        o = s.taboption('bypass', form.Flag, 'bypass_china_mainland_ip6', _('Bypass China Mainland IP6'));
++        o = s.taboption('bypass', form.Flag, 'china_mainland_ip_scheduled_update', _('Scheduled Update China Mainland IP'));
++        o.default = '0';
+         o.rmempty = false;
+ 
+-        o = s.taboption('bypass', form.Value, 'china_mainland_ip6_url', _('China Mainland IP6 Download URL'));
+-        o.default = 'https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ipv6_list.txt';
++        o = s.taboption('bypass', form.Value, 'china_mainland_ip_scheduled_update_cron', _('Scheduled Update Cron'));
++        o.default = '0 4 * * 0';
++        o.retain = true;
+         o.rmempty = false;
++        o.depends('china_mainland_ip_scheduled_update', '1');
+ 
+-        o = s.taboption('bypass', form.Button, 'update_china_mainland_ip6');
+-        o.inputstyle = 'positive';
+-        o.inputtitle = _('Download China Mainland IP6 File');
+-        o.onclick = function () {
+-            return nikki.updateChinaMainlandIP6().then(function () {
+-                ui.addNotification(null, E('p', _('China Mainland IP6 file downloaded successfully.')), 'info');
+-            });
+-        };
++        o = s.taboption('bypass', form.DynamicList, 'easytier_ip', _('EasyTier Bypass Subnet'), _('Virtual subnets excluded from proxy to prevent proxy loops (default 10.144.144.0/24).'));
++        o.datatype = 'cidr4';
++
++        o = s.taboption('bypass', form.DynamicList, 'easytier_port', _('EasyTier Bypass Port'), _('TCP/UDP ports excluded from proxy for EasyTier peer traffic (default 11010).'));
++        o.datatype = 'port';
+ 
+         o = s.taboption('bypass', form.Value, 'proxy_tcp_dport', _('Destination TCP Port to Proxy'));
+         o.rmempty = false;
+diff --git a/luci-app-nikki-rs/po/ru/nikki-rs.po b/luci-app-nikki-rs/po/ru/nikki-rs.po
+index ab8d422..2946fa7 100644
+--- a/luci-app-nikki-rs/po/ru/nikki-rs.po
++++ b/luci-app-nikki-rs/po/ru/nikki-rs.po
+@@ -851,8 +851,8 @@ msgid "Total"
+ msgstr "Всего"
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js:38
+-msgid "Transparent Proxy with clash-rs on OpenWrt."
+-msgstr "Прозрачный прокси clash-rs для OpenWrt."
++msgid "Transparent Proxy with Concord on OpenWrt."
++msgstr "Прозрачный прокси Concord для OpenWrt."
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js:776
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js:835
+diff --git a/luci-app-nikki-rs/po/templates/nikki-rs.pot b/luci-app-nikki-rs/po/templates/nikki-rs.pot
+index f986368..c16dbfa 100644
+--- a/luci-app-nikki-rs/po/templates/nikki-rs.pot
++++ b/luci-app-nikki-rs/po/templates/nikki-rs.pot
+@@ -836,7 +836,7 @@ msgid "Total"
+ msgstr ""
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js:38
+-msgid "Transparent Proxy with clash-rs on OpenWrt."
++msgid "Transparent Proxy with Concord on OpenWrt."
+ msgstr ""
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js:776
+diff --git a/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po b/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po
+index 46c01ef..5314e65 100644
+--- a/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po
++++ b/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po
+@@ -923,8 +923,8 @@ msgid "Total"
+ msgstr "总量"
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js:38
+-msgid "Transparent Proxy with clash-rs on OpenWrt."
+-msgstr "在 OpenWrt 上使用 clash-rs 进行透明代理。"
++msgid "Transparent Proxy with Concord on OpenWrt."
++msgstr "在 OpenWrt 上使用 Concord 进行透明代理。"
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js:776
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js:835
+@@ -1585,3 +1585,60 @@ msgstr "禁用 IPv6 自动 FlowLabel"
+ 
+ msgid "Disable Linux IPv6 automatic flow label so ECMP hashing stays stable across source ports (recommended)."
+ msgstr "禁用 Linux IPv6 自动 FlowLabel 以保证 ECMP 哈希随源端口稳定（推荐开启）。"
++
++msgid "Disable External UI (Zashboard)"
++msgstr "禁用外部面板（Zashboard）"
++
++msgid "Checked by default (Zashboard disabled). Uncheck to enable built-in Zashboard v3.30.0; empty API secret restricts listen address to 127.0.0.1."
++msgstr "默认勾选（禁用 Zashboard）。取消勾选可启用内置 Zashboard v3.30.0；API 密钥为空时仅允许监听 127.0.0.1。"
++
++msgid "Rollback Dashboard"
++msgstr "回滚面板"
++
++msgid "Dashboard updated and verified successfully."
++msgstr "面板更新并通过兼容校验。"
++
++msgid "Dashboard update failed and has been rolled back. Check App Log."
++msgstr "面板更新失败并已自动回滚，请查看应用日志。"
++
++msgid "Dashboard rolled back successfully."
++msgstr "面板已回滚。"
++
++msgid "Dashboard rollback failed. Check App Log."
++msgstr "面板回滚失败，请查看应用日志。"
++
++msgid "China Mainland IPv4 traffic bypasses Concord TPROXY and goes directly via NSS."
++msgstr "中国大陆 IPv4 流量绕过 Concord TPROXY，直走 NSS 硬件转发。"
++
++msgid "China Mainland IPv6 traffic bypasses Concord TPROXY and goes directly via NSS."
++msgstr "中国大陆 IPv6 流量绕过 Concord TPROXY，直走 NSS 硬件转发。"
++
++msgid "Single-source IPv4/IPv6 CIDR list automatically split into IPv4 and IPv6 nftables sets."
++msgstr "同源 IPv4/IPv6 CIDR 列表，更新时自动拆分校验并写入 IPv4/IPv6 nft 集合。"
++
++msgid "Update China Mainland IP (IPv4 & IPv6)"
++msgstr "更新大陆 IP（IPv4 + IPv6 同源）"
++
++msgid "China Mainland IPv4/IPv6 lists updated and validated successfully."
++msgstr "大陆 IPv4/IPv6 列表已更新并通过校验。"
++
++msgid "China Mainland IP update failed; existing rules remain unchanged."
++msgstr "大陆 IP 更新失败，现有规则未受破坏。"
++
++msgid "Scheduled Update China Mainland IP"
++msgstr "定时更新大陆 IP"
++
++msgid "Scheduled Update Cron"
++msgstr "定时更新计划（Cron）"
++
++msgid "EasyTier Bypass Subnet"
++msgstr "EasyTier 绕过虚拟网段"
++
++msgid "Virtual subnets excluded from proxy to prevent proxy loops (default 10.144.144.0/24)."
++msgstr "排除 EasyTier 虚拟网段防止代理套娃（默认 10.144.144.0/24，也会自动识别 config.toml 中的 ipv4）。"
++
++msgid "EasyTier Bypass Port"
++msgstr "EasyTier 绕过端口"
++
++msgid "TCP/UDP ports excluded from proxy for EasyTier peer traffic (default 11010)."
++msgstr "排除 EasyTier 对等通信 TCP/UDP 端口防止代理套娃（默认 11010）。"
+diff --git a/luci-app-nikki-rs/po/zh_Hant/nikki-rs.po b/luci-app-nikki-rs/po/zh_Hant/nikki-rs.po
+index 77a0816..c1a45a7 100644
+--- a/luci-app-nikki-rs/po/zh_Hant/nikki-rs.po
++++ b/luci-app-nikki-rs/po/zh_Hant/nikki-rs.po
+@@ -863,8 +863,8 @@ msgid "Total"
+ msgstr "總計"
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js:38
+-msgid "Transparent Proxy with clash-rs on OpenWrt."
+-msgstr "在 OpenWrt 上使用 clash-rs 進行透明代理."
++msgid "Transparent Proxy with Concord on OpenWrt."
++msgstr "在 OpenWrt 上使用 Concord 進行透明代理。"
+ 
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js:776
+ #: applications/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/mixin.js:835
 diff --git a/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs b/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs
-index fdae483..93a2795 100644
+index fdae483..88d12e0 100644
 --- a/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs
 +++ b/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs
 @@ -25,7 +25,7 @@ const methods = {
@@ -11,24 +373,62 @@ index fdae483..93a2795 100644
  			if (process) {
  				core = trim(process.read('all'));
  				process.close();
+@@ -88,6 +88,24 @@ const methods = {
+ 			return { success: success };
+ 		}
+ 	},
++	update_cn_ip: {
++		call: function() {
++			const success = system(['service', 'nikki-rs', 'update_cn_ip']) == 0;
++			return { success: success };
++		}
++	},
++	update_dashboard: {
++		call: function() {
++			const success = system(['service', 'nikki-rs', 'update_dashboard']) == 0;
++			return { success: success };
++		}
++	},
++	rollback_dashboard: {
++		call: function() {
++			const success = system(['service', 'nikki-rs', 'rollback_dashboard']) == 0;
++			return { success: success };
++		}
++	},
+ 	api: {
+ 		args: { method: 'method', path: 'path', query: 'query', body: 'body' },
+ 		call: function(req) {
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..ca20bcf 100644
+index 125b49a..f30fa62 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
-@@ -14,7 +14,7 @@ define Package/nikki-rs
+@@ -12,9 +12,9 @@ include $(INCLUDE_DIR)/package.mk
+ define Package/nikki-rs
+   SECTION:=net
    CATEGORY:=Network
-   TITLE:=Transparent Proxy with clash-rs on OpenWrt.
+-  TITLE:=Transparent Proxy with clash-rs on OpenWrt.
++  TITLE:=Transparent Proxy with Concord on OpenWrt.
    URL:=https://github.com/nikkinikki-org
 -  DEPENDS:=+ca-bundle curl +yq firewall4 +ip-full +kmod-inet-diag +kmod-nft-socket +kmod-nft-tproxy +kmod-tun +kmod-dummy +clash-rs
 +  DEPENDS:=+ca-bundle curl +yq firewall4 +ip-full +kmod-inet-diag +kmod-nft-socket +kmod-nft-tproxy +kmod-tun +kmod-dummy +concord
  endef
  
  define Package/nikki-rs/conffiles
-@@ -55,6 +55,7 @@ define Package/nikki-rs/install
+@@ -39,6 +39,7 @@ define Package/nikki-rs/install
+ 	$(INSTALL_DIR) $(1)/etc/nikki-rs/providers
+ 	$(INSTALL_DIR) $(1)/etc/nikki-rs/providers/rule
+ 	$(INSTALL_DIR) $(1)/etc/nikki-rs/providers/proxy
++	$(INSTALL_DIR) $(1)/etc/nikki-rs/ui
+ 	$(INSTALL_DIR) $(1)/etc/nikki-rs/run
+ 	$(INSTALL_DIR) $(1)/etc/nikki-rs/run/providers
+ 	$(INSTALL_DIR) $(1)/etc/nikki-rs/run/providers/rule
+@@ -55,6 +56,9 @@ define Package/nikki-rs/install
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/include.sh $(1)/etc/nikki-rs/scripts/include.sh
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/firewall_include.sh $(1)/etc/nikki-rs/scripts/firewall_include.sh
  	$(INSTALL_BIN) $(CURDIR)/files/scripts/debug.sh $(1)/etc/nikki-rs/scripts/debug.sh
 +	$(INSTALL_BIN) $(CURDIR)/files/scripts/supervise.sh $(1)/etc/nikki-rs/scripts/supervise.sh
++	$(INSTALL_BIN) $(CURDIR)/files/scripts/update-cn-ip.sh $(1)/etc/nikki-rs/scripts/update-cn-ip.sh
++	$(INSTALL_BIN) $(CURDIR)/files/scripts/update-zashboard.sh $(1)/etc/nikki-rs/scripts/update-zashboard.sh
  
  	$(INSTALL_DATA) $(CURDIR)/files/dns/black_filter $(1)/etc/nikki-rs/dns/black_filter
  	$(INSTALL_DATA) $(CURDIR)/files/dns/fake_ip_filter $(1)/etc/nikki-rs/dns/fake_ip_filter
@@ -52,20 +452,52 @@ index 29bf796..b54fc05 100644
  dns:
    enable: true
    listen: "[::]:1053"
+diff --git a/nikki-rs/files/mixin.yaml b/nikki-rs/files/mixin.yaml
+index b569844..d796043 100644
+--- a/nikki-rs/files/mixin.yaml
++++ b/nikki-rs/files/mixin.yaml
+@@ -1,8 +1,8 @@
+ # Mixin File
+-# You can set any clash-rs profile's config at here, it will mixin to the profile.
++# You can set any Concord profile's config at here, it will mixin to the profile.
+ # Mixin file have lower priority than the LuCI mixin options.
+ #
+-# clash-rs full config example: https://github.com/CHKayanami/clash-rs/blob/master/clash-bin/tests/data/config/full.yaml
++# Concord repository: https://github.com/concord-net/concord
+ #
+ # For example:
+ #
 diff --git a/nikki-rs/files/nikki-rs.conf b/nikki-rs/files/nikki-rs.conf
-index 9392b81..fbc4db2 100644
+index 9392b81..9962335 100644
 --- a/nikki-rs/files/nikki-rs.conf
 +++ b/nikki-rs/files/nikki-rs.conf
-@@ -33,7 +33,7 @@ config mixin 'mixin'
+@@ -8,7 +8,7 @@ config config 'config'
+ 	option start_delay '0'
+ 	option scheduled_restart '0'
+ 	option scheduled_restart_cron '0 3 * * *'
+-	option test_profile '0'
++	option test_profile '1'
+ 	option core_only '0'
+ 
+ config procd 'procd'
+@@ -33,7 +33,10 @@ config mixin 'mixin'
  	option mode 'rule'
  	option match_process 'off'
  	option ui_internal '1'
 -	option api_listen '[::]:9999'
++	option ui_path 'ui'
++	option ui_name 'zashboard'
++	option ui_url 'https://github.com/Zephyruso/zashboard/releases/download/v3.30.0/dist-no-fonts.zip'
 +	option api_listen '127.0.0.1:9999'
  	option allow_lan '1'
  	option mixed_port '7890'
  	option tproxy_port '7892'
-@@ -75,7 +75,7 @@ config mixin 'mixin'
+@@ -71,11 +74,11 @@ config mixin 'mixin'
+ 	option rule_provider '1'
+ 	option mixin_file_content '0'
+ 	option proxy_node '1'
+-	option rule_provider_scheduled_update '1'
++	option rule_provider_scheduled_update '0'
  	option rule_provider_scheduled_update_cron '0 3 * * 0'
  	option ipv6 '1'
  	option quic '1'
@@ -74,7 +506,23 @@ index 9392b81..fbc4db2 100644
  	option fake_ip6_range 'fc00::/18'
  	option fake_ip_ttl '1'
  	option fake_ip_filter_mode 'blacklist'
-@@ -114,9 +114,9 @@ config mixin 'mixin'
+@@ -83,13 +86,14 @@ config mixin 'mixin'
+ 	list fake_ip_filters '+.local'
+ 	list fake_ip_filters 'rule-set:geosite-cn'
+ 	list fake_ip_filters 'rule-set:apple-cn'
++	option dns_respect_rules '0'
+ 	option dns_hosts '1'
+ 	option black_filter '1'
+ 	list black_filters 'rule-set:ads'
+ 	option dnsmasq_hosts '1'
+ 	option dns_proxy_server_nameserver '0'
++	list dns_proxy_server_nameservers 'https://dns.alidns.com/dns-query'
+ 	list dns_proxy_server_nameservers 'https://223.5.5.5/dns-query'
+-	list dns_proxy_server_nameservers 'https://223.6.6.6/dns-query'
+ 	option sniffer_force_domain_name '0'
+ 	option sniffer_ignore_domain_name '0'
+ 	option sniffer_sniff '0'
+@@ -114,9 +118,9 @@ config mixin 'mixin'
  	option ecmp_node '0'
  
  config authentication
@@ -86,7 +534,7 @@ index 9392b81..fbc4db2 100644
  
  config hosts
  	option enabled '0'
-@@ -204,8 +204,8 @@ config proxy 'proxy'
+@@ -204,15 +208,19 @@ config proxy 'proxy'
  	list reserved_ip6 'fe80::/10'
  	list reserved_ip6 'ff00::/8'
  	list bypass_dscp '4'
@@ -94,11 +542,32 @@ index 9392b81..fbc4db2 100644
 -	option bypass_china_mainland_ip6 '1'
 +	option bypass_china_mainland_ip '0'
 +	option bypass_china_mainland_ip6 '0'
++	option china_mainland_ip_scheduled_update '0'
++	option china_mainland_ip_scheduled_update_cron '0 4 * * 0'
  	option only_proxy_fake_ip_and_whitelist '0'
  	option proxy_tcp_dport '0-65535'
  	option proxy_udp_dport '0-65535'
+ 	option tun_timeout '30'
+ 	option tun_interval '1'
+-	option china_mainland_ip_url 'https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ip_list.txt'
+-	option china_mainland_ip6_url 'https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ipv6_list.txt'
++	option china_mainland_ip_url 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.list'
++	option china_mainland_ip6_url 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.list'
++	list easytier_ip '10.144.144.0/24'
++	list easytier_port '11010'
+ 
+ config router_access_control
+ 	option enabled '1'
+@@ -231,6 +239,7 @@ config router_access_control
+ 	list cgroup 'services/adguardhome'
+ 	list cgroup 'services/aria2'
+ 	list cgroup 'services/dnsmasq'
++	list cgroup 'services/easytier'
+ 	list cgroup 'services/netbird'
+ 	list cgroup 'services/qbittorrent'
+ 	list cgroup 'services/sysntpd'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..480e920 100644
+index 86a53c7..4ce0f78 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -110,16 +579,215 @@ index 86a53c7..480e920 100644
  
  . "$IPKG_INSTROOT/etc/nikki-rs/scripts/include.sh"
  
-@@ -333,7 +333,7 @@ start_service() {
- 	# test profile
+@@ -12,6 +12,9 @@ extra_command 'update_subscription' 'Update subscription by section id'
+ extra_command 'update_rule_provider' 'Update rule provider by section id'
+ extra_command 'update_china_mainland_ip' 'Update China Mainland IP list'
+ extra_command 'update_china_mainland_ip6' 'Update China Mainland IP6 list'
++extra_command 'update_cn_ip' 'Update China Mainland IPv4/IPv6 lists from single source'
++extra_command 'update_dashboard' 'Update Zashboard UI with compat check and rollback'
++extra_command 'rollback_dashboard' 'Rollback Zashboard UI to backup or built-in version'
+ extra_command 'clear_logs' 'Clear logs if size exceeds the limit'
+ 
+ boot_func() {
+@@ -125,6 +128,19 @@ mixin_profile() (
+ 			yq -M -i '(.listeners[] | select(.type == "tun")) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
+ 		fi
+ 	fi
++	# 合并后兜底校验：绝不把 respect-rules=true 且 proxy-server-nameserver 为空的非法组合交给 Concord
++	if yq -M -e '.dns.enable == true' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
++		if yq -M -e '(.dns."respect-rules" == true or ((.dns."proxy-server-nameserver-policy" // {}) | length) > 0) and ((.dns."proxy-server-nameserver" // []) | length) == 0' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
++			log "Mixin" "DNS guard: auto-filling domestic DoH proxy-server-nameserver for respect-rules/policy."
++			yq -M -i '.dns."proxy-server-nameserver" = ["https://dns.alidns.com/dns-query", "https://223.5.5.5/dns-query"]' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
++		fi
++		if yq -M -e '((.dns."default-nameserver" // []) | length) == 0' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
++			yq -M -i '.dns."default-nameserver" = ["223.5.5.5"]' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
++		fi
++		if yq -M -e '((.dns.nameserver // []) | length) == 0' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
++			yq -M -i '.dns.nameserver = ["223.5.5.5"]' "$RUN_PROFILE_PATH" 2>> "$APP_LOG_PATH" || exit 1
++		fi
++	fi
+ 	mv -f "$RUN_PROFILE_PATH" "$mixin_target" || exit 1
+ )
+ 
+@@ -156,7 +172,7 @@ start_service() {
+ 	config_get_bool scheduled_restart "config" "scheduled_restart" 0
+ 	config_get scheduled_restart_cron "config" "scheduled_restart_cron"
+ 	config_get profile "config" "profile"
+-	config_get_bool test_profile "config" "test_profile" 0
++	config_get_bool test_profile "config" "test_profile" 1
+ 	config_get_bool core_only "config" "core_only" 0
+ 	## procd config
+ 	### general
+@@ -185,7 +201,7 @@ start_service() {
+ 	config_get_bool overwrite_dns_nameserver "mixin" "dns_nameserver" 0
+ 	config_get_bool overwrite_dns_proxy_server_nameserver "mixin" "dns_proxy_server_nameserver" 0
+ 	config_get_bool overwrite_dns_nameserver_policy "mixin" "dns_nameserver_policy" 0
+-	config_get_bool ui_internal "mixin" "ui_internal" 0
++	config_get_bool ui_internal "mixin" "ui_internal" 1
+ 	config_get_bool overwrite_sniffer_force_domain_name "mixin" "sniffer_force_domain_name" 0
+ 	config_get_bool overwrite_sniffer_ignore_domain_name "mixin" "sniffer_ignore_domain_name" 0
+ 	config_get_bool overwrite_sniffer_sniff "mixin" "sniffer_sniff" 0
+@@ -216,6 +232,12 @@ start_service() {
+ 	local log_scheduled_clear log_scheduled_clear_cron
+ 	config_get_bool log_scheduled_clear "log" "scheduled_clear" 0
+ 	config_get log_scheduled_clear_cron "log" "scheduled_clear_cron"
++	# 备份上一份运行配置，便于校验失败自动回滚并保持直连
++	local prev_profile_backup="$TEMP_DIR/config.yaml.prev"
++	rm -f "$prev_profile_backup"
++	if [ -f "$RUN_PROFILE_PATH" ]; then
++		cp -f "$RUN_PROFILE_PATH" "$prev_profile_backup" 2>/dev/null || true
++	fi
+ 	# get profile
+ 	local profile_type; profile_type=$(echo "$profile" | cut -d ':' -f 1)
+ 	local profile_id; profile_id=$(echo "$profile" | cut -d ':' -f 2)
+@@ -225,8 +247,9 @@ start_service() {
+ 		log "Profile" "Use file: $profile_name."
+ 		if [ ! -f "$profile_file" ]; then
+ 			log "Profile" "File not found."
++			failopen_cleanup
+ 			log "App" "Exit."
+-			return
++			return 1
+ 		fi
+ 		cp -f "$profile_file" "$RUN_PROFILE_PATH"
+ 	elif [ "$profile_type" = "subscription" ]; then
+@@ -241,14 +264,16 @@ start_service() {
+ 		fi
+ 		if [ ! -f "$subscription_file" ]; then
+ 			log "Profile" "Subscription file not found."
++			failopen_cleanup
+ 			log "App" "Exit."
+-			return
++			return 1
+ 		fi
+ 		cp -f "$subscription_file" "$RUN_PROFILE_PATH"
+ 	else
+ 		log "Profile" "No profile/subscription selected."
++		failopen_cleanup
+ 		log "App" "Exit."
+-		return
++		return 1
+ 	fi
+ 	# mixin
+ 	local ecmp_backup_dir=""
+@@ -262,6 +287,15 @@ start_service() {
+ 			ecmp_backup_dir=""
+ 		fi
+ 	}
++	rollback_start_failure() {
++		rollback_ecmp_providers
++		if [ -f "$prev_profile_backup" ]; then
++			mv -f "$prev_profile_backup" "$RUN_PROFILE_PATH" 2>/dev/null || true
++			log "Profile" "Rolled back run config to previous backup."
++		fi
++		[ -x "$UPDATE_ZASHBOARD_SH" ] && "$UPDATE_ZASHBOARD_SH" unmount > /dev/null 2>&1 || true
++		failopen_cleanup
++	}
+ 	cleanup_ecmp_backup() {
+ 		if [ -n "$ecmp_backup_dir" ] && [ -d "$ecmp_backup_dir" ]; then
+ 			rm -rf "$ecmp_backup_dir"
+@@ -270,48 +304,56 @@ start_service() {
+ 	}
+ 	if [ "$core_only" = 0 ]; then
+ 		if [ "$ecmp_node" = 1 ]; then
+-			ecmp_backup_dir=$(mktemp -d "$TEMP_DIR/ecmp-backup.XXXXXX") || return 1
++			ecmp_backup_dir=$(mktemp -d "$TEMP_DIR/ecmp-backup.XXXXXX") || { rollback_start_failure; return 1; }
+ 		fi
+ 		if ! mixin_profile; then
+-			rollback_ecmp_providers
+-			log "Mixin" "Mixin failed. Please check the app log."
++			rollback_start_failure
++			log "Mixin" "Mixin failed. Rolled back and staying in direct mode."
+ 			log "App" "Exit."
+ 			return 1
+ 		fi
+ 	fi
++	# 启用外部面板（Zashboard）时，先挂载再进入 Concord 配置校验
++	if [ "$ui_internal" = 0 ] && [ -x "$UPDATE_ZASHBOARD_SH" ]; then
++		if ! "$UPDATE_ZASHBOARD_SH" mount; then
++			log "UI" "Zashboard mount failed; continuing without UI mount."
++		fi
++	elif [ -x "$UPDATE_ZASHBOARD_SH" ]; then
++		"$UPDATE_ZASHBOARD_SH" unmount > /dev/null 2>&1 || true
++	fi
+ 	# check profile
+ 	if [ "$core_only" = 0 ] && [ "$proxy_enabled" = 1 ] && [ "$ebpf_enabled" = 0 ]; then
+ 		log "Profile" "Checking..."
+ 		if [ "$ipv4_dns_hijack" = 1 ] || [ "$ipv6_dns_hijack" = 1 ]; then
+ 			if yq -M -e '((.dns2.enable == true and .dns2.listen != null) or (.dns2.enable != true and .dns.enable == true and .dns.listen != null)) | not' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
+-				rollback_ecmp_providers
++				rollback_start_failure
+ 				log "Profile" "Check failed."
+ 				log "Profile" "DNS should be enabled and listen should be defined."
+ 				log "App" "Exit."
+-				return
++				return 1
+ 			fi
+ 		fi
+ 		if [ "$tcp_mode" = "redirect" ]; then
+ 			if yq -M -e "(has(\"redir-port\") or (has(\"listeners\") and .listeners | any_c(.name == \"$redirect_listener_name\" and .type == \"redir\"))) | not" "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
+-				rollback_ecmp_providers
++				rollback_start_failure
+ 				log "Profile" "Check failed."
+ 				log "Profile" "Redirect Port/Listener should be defined."
+ 				log "App" "Exit."
+-				return
++				return 1
+ 			fi
+ 		fi
+ 		if [ "$tcp_mode" = "tproxy" ] || [ "$udp_mode" = "tproxy" ]; then
+ 			if yq -M -e "(has(\"tproxy-port\") or (has(\"listeners\") and .listeners | any_c(.name == \"$tproxy_listener_name\" and .type == \"tproxy\"))) | not" "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
+-				rollback_ecmp_providers
++				rollback_start_failure
+ 				log "Profile" "Check failed."
+ 				log "Profile" "TPROXY Port/Listener should be defined."
+ 				log "App" "Exit."
+-				return
++				return 1
+ 			fi
+ 		fi
+ 		if [ "$tcp_mode" = "tun" ] || [ "$udp_mode" = "tun" ]; then
+ 			if ! yq -M -e "((.tun.enable == true and .tun.device != null) or ((.listeners // []) | any_c(.name == \"$tun_listener_name\" and .type == \"tun\" and .device != null)))" "$RUN_PROFILE_PATH" >> "$APP_LOG_PATH" 2>&1; then
+-				rollback_ecmp_providers
++				rollback_start_failure
+ 				log "Profile" "Check failed."
+ 				log "Profile" "TUN should be defined."
+ 				log "App" "Exit."
+@@ -322,39 +364,39 @@ start_service() {
+ 	elif [ "$core_only" = 0 ] && [ "$ebpf_enabled" = 1 ]; then
+ 		log "Profile" "Checking eBPF..."
+ 		if yq -M -e '(has("ebpf") and (.ebpf | .enable)) | not' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
+-			rollback_ecmp_providers
++			rollback_start_failure
+ 			log "Profile" "Check failed."
+ 			log "Profile" "eBPF should be enabled and defined."
+ 			log "App" "Exit."
+-			return
++			return 1
+ 		fi
+ 		log "Profile" "Check passed."
+ 	fi
+-	# test profile
++	# test profile（默认开启前置校验，失败自动回滚并保持直连，绝不把非法配置交给运行中核心）
  	if [ "$test_profile" = 1 ]; then
  		log "Profile" "Testing..."
 -		if $PROG -d "$RUN_DIR" -t >> "$CORE_LOG_PATH" 2>&1; then
 +		if $PROG -t -c "$RUN_PROFILE_PATH" >> "$CORE_LOG_PATH" 2>&1; then
  			log "Profile" "Test passed."
  		else
- 			rollback_ecmp_providers
-@@ -348,13 +348,12 @@ start_service() {
+-			rollback_ecmp_providers
+-			log "Profile" "Test failed."
++			rollback_start_failure
++			log "Profile" "Test failed. Rolled back and staying in direct mode."
+ 			log "Profile" "Please check the core log to find out the problem."
+ 			log "App" "Exit."
+-			return
++			return 1
+ 		fi
+ 	fi
++	rm -f "$prev_profile_backup"
+ 	cleanup_ecmp_backup
+ 	# start core
  	log "Core" "Start."
  	procd_open_instance nikki-rs
  
@@ -134,7 +802,28 @@ index 86a53c7..480e920 100644
  
  	procd_append_param limits nproc="${rlimit_nproc_soft} ${rlimit_nproc_hard}"
  	procd_append_param limits as="${rlimit_address_space_soft:-unlimited} ${rlimit_address_space_hard:-unlimited}"
-@@ -528,13 +527,20 @@ service_started() {
+@@ -378,11 +420,19 @@ start_service() {
+ 	local mixin_rule_provider rule_provider_scheduled_update rule_provider_scheduled_update_cron
+ 	config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
+ 	config_get_bool rule_provider_scheduled_update "mixin" "rule_provider_scheduled_update" 0
+-	config_get rule_provider_scheduled_update_cron "mixin" "rule_provider_scheduled_update_cron" "0 3 * * *"
++	config_get rule_provider_scheduled_update_cron "mixin" "rule_provider_scheduled_update_cron" "0 3 * * 0"
+ 	if [ "$mixin_rule_provider" = 1 ] && [ "$rule_provider_scheduled_update" = 1 ] && [ -n "$rule_provider_scheduled_update_cron" ]; then
+ 		log "App" "Set scheduled update for rule providers."
+ 		echo "$rule_provider_scheduled_update_cron /etc/init.d/nikki-rs update_rule_provider #nikki-rs rule_provider scheduled update" >> "/etc/crontabs/root"
+ 	fi
++	local cn_ip_scheduled_update cn_ip_scheduled_update_cron
++	config_get_bool cn_ip_scheduled_update "proxy" "china_mainland_ip_scheduled_update" 0
++	config_get cn_ip_scheduled_update_cron "proxy" "china_mainland_ip_scheduled_update_cron" "0 4 * * 0"
++	if [ "$cn_ip_scheduled_update" = 1 ] && [ -n "$cn_ip_scheduled_update_cron" ]; then
++		log "App" "Set scheduled update for China Mainland IP."
++		echo "$cn_ip_scheduled_update_cron /etc/init.d/nikki-rs update_cn_ip #nikki-rs china_mainland_ip scheduled update" >> "/etc/crontabs/root"
++	fi
++	/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
+ 	# set started flag
+ 	touch "$STARTED_FLAG_PATH"
+ }
+@@ -528,13 +578,20 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -156,7 +845,7 @@ index 86a53c7..480e920 100644
  		fi
  	fi
  }
-@@ -559,47 +565,15 @@ cleanup() {
+@@ -559,47 +616,16 @@ cleanup() {
  	## log config
  	local log_clear_at_stop
  	config_get_bool log_clear_at_stop "log" "clear_at_stop" 0
@@ -200,17 +889,132 @@ index 86a53c7..480e920 100644
 -		fi
 -	fi
 +	cleanup_hijack_rules
++	[ -x "$UPDATE_ZASHBOARD_SH" ] && "$UPDATE_ZASHBOARD_SH" unmount > /dev/null 2>&1 || true
  	# delete started flag
 -	rm "$STARTED_FLAG_PATH" > /dev/null 2>&1
 +	rm -f "$STARTED_FLAG_PATH" > /dev/null 2>&1
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
+@@ -610,6 +636,7 @@ cleanup() {
+ 	fi
+ 	# delete cron
+ 	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
++	/etc/init.d/cron reload > /dev/null 2>&1 || /etc/init.d/cron restart > /dev/null 2>&1 || true
+ }
+ 
+ clear_logs() {
+@@ -880,80 +907,22 @@ update_rule_provider() {
+ 	uci_commit "nikki-rs"
+ }
+ 
+-update_china_mainland_ip() {
+-	config_load nikki-rs
+-	local url
+-	config_get url "proxy" "china_mainland_ip_url" "https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ip_list.txt"
+-	if [ -z "$url" ]; then
+-		url="https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ip_list.txt"
+-	fi
+-
+-	local file_path="$NFT_DIR/geoip_cn.txt"
+-	local tmpfile="$TEMP_DIR/geoip_cn.tmp"
+-	local mixed_port
+-	config_get mixed_port "mixin" "mixed_port" "7890"
+-
+-	log "Proxy" "Download China Mainland IP list from $url."
+-	local downloaded=0
+-
+-	if [ -n "$mixed_port" ]; then
+-		if curl -s -f -m 60 --connect-timeout 10 --retry 1 -L -X GET -x "http://127.0.0.1:$mixed_port" -o "$tmpfile" "$url" > /dev/null 2>&1; then
+-			downloaded=1
+-		fi
+-	fi
+-
+-	if [ "$downloaded" = 0 ]; then
+-		if curl -s -f -m 120 --connect-timeout 15 --retry 3 -L -X GET -o "$tmpfile" "$url" > /dev/null 2>&1; then
+-			downloaded=1
+-		fi
+-	fi
++update_cn_ip() {
++	"$UPDATE_CN_IP_SH"
++}
+ 
+-	if [ "$downloaded" = 1 ] && [ -s "$tmpfile" ]; then
+-		mkdir -p "$(dirname "$file_path")"
+-		mv -f "$tmpfile" "$file_path"
+-		log "Proxy" "China Mainland IP list update successful."
+-	else
+-		log "Proxy" "China Mainland IP list download failed."
+-		rm -f "$tmpfile"
+-		return 1
+-	fi
++update_china_mainland_ip() {
++	"$UPDATE_CN_IP_SH"
+ }
+ 
+ update_china_mainland_ip6() {
+-	config_load nikki-rs
+-	local url
+-	config_get url "proxy" "china_mainland_ip6_url" "https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ipv6_list.txt"
+-	if [ -z "$url" ]; then
+-		url="https://raw.githubusercontent.com/juewuy/ShellCrash/update/bin/geodata/china_ipv6_list.txt"
+-	fi
+-
+-	local file_path="$NFT_DIR/geoip6_cn.txt"
+-	local tmpfile="$TEMP_DIR/geoip6_cn.tmp"
+-	local mixed_port
+-	config_get mixed_port "mixin" "mixed_port" "7890"
+-
+-	log "Proxy" "Download China Mainland IP6 list from $url."
+-	local downloaded=0
+-
+-	if [ -n "$mixed_port" ]; then
+-		if curl -s -f -m 60 --connect-timeout 10 --retry 1 -L -X GET -x "http://127.0.0.1:$mixed_port" -o "$tmpfile" "$url" > /dev/null 2>&1; then
+-			downloaded=1
+-		fi
+-	fi
++	"$UPDATE_CN_IP_SH"
++}
+ 
+-	if [ "$downloaded" = 0 ]; then
+-		if curl -s -f -m 120 --connect-timeout 15 --retry 3 -L -X GET -o "$tmpfile" "$url" > /dev/null 2>&1; then
+-			downloaded=1
+-		fi
+-	fi
++update_dashboard() {
++	"$UPDATE_ZASHBOARD_SH" update
++}
+ 
+-	if [ "$downloaded" = 1 ] && [ -s "$tmpfile" ]; then
+-		mkdir -p "$(dirname "$file_path")"
+-		mv -f "$tmpfile" "$file_path"
+-		log "Proxy" "China Mainland IP6 list update successful."
+-	else
+-		log "Proxy" "China Mainland IP6 list download failed."
+-		rm -f "$tmpfile"
+-		return 1
+-	fi
++rollback_dashboard() {
++	"$UPDATE_ZASHBOARD_SH" rollback
+ }
 diff --git a/nikki-rs/files/scripts/include.sh b/nikki-rs/files/scripts/include.sh
-index 2675380..a1c8e57 100644
+index 2675380..a27578a 100644
 --- a/nikki-rs/files/scripts/include.sh
 +++ b/nikki-rs/files/scripts/include.sh
-@@ -98,3 +98,43 @@ prepare_files() {
+@@ -39,6 +39,12 @@ HIJACK_UT="$UCODE_DIR/hijack.ut"
+ SH_DIR="$HOME_DIR/scripts"
+ INCLUDE_SH="$SH_DIR/include.sh"
+ FIREWALL_INCLUDE_SH="$SH_DIR/firewall_include.sh"
++UPDATE_CN_IP_SH="$SH_DIR/update-cn-ip.sh"
++UPDATE_ZASHBOARD_SH="$SH_DIR/update-zashboard.sh"
++
++# ui
++UI_CUSTOM_DIR="$HOME_DIR/ui/zashboard"
++UI_BUILTIN_DIR="/usr/share/nikki-rs/zashboard"
+ 
+ # nftables
+ NFT_DIR="$HOME_DIR/nftables"
+@@ -98,3 +104,43 @@ prepare_files() {
  log() {
  	echo "[$(date "+%Y-%m-%d %H:%M:%S")] [$1] $2" >> "$APP_LOG_PATH"
  }
@@ -256,12 +1060,13 @@ index 2675380..a1c8e57 100644
 +}
 diff --git a/nikki-rs/files/scripts/supervise.sh b/nikki-rs/files/scripts/supervise.sh
 new file mode 100755
-index 0000000..86341da
+index 0000000..e45c628
 --- /dev/null
 +++ b/nikki-rs/files/scripts/supervise.sh
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,60 @@
 +#!/bin/sh
-+# 最小核心守护：记录退出时间；60 秒内连续 3 次异常退出则删除本服务劫持规则并停止重试。
++# 最小核心守护：采用单调时间（/proc/uptime）记录崩溃，60 秒内 3 次异常退出则熔断恢复直连（exit 1）；
++# 收到 TERM/INT 时先等子进程退出再清理自有劫持规则（exit 0，日志区分手动停止）；不动 dnsmasq。
 +. /etc/nikki-rs/scripts/include.sh
 +
 +PROG="${PROG:-/usr/bin/concord}"
@@ -270,9 +1075,30 @@ index 0000000..86341da
 +mkdir -p "$TEMP_DIR" 2>/dev/null
 +: > "$CRASH_FILE"
 +
++monotonic_now() {
++	awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0
++}
++
++stopping=0
 +child=""
 +stop_supervisor() {
-+	[ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null
++	stopping=1
++	if [ -n "$child" ]; then
++		kill -TERM "$child" 2>/dev/null || true
++		local waited=0
++		while kill -0 "$child" 2>/dev/null && [ "$waited" -lt 5 ]; do
++			sleep 1
++			waited=$((waited + 1))
++		done
++		if kill -0 "$child" 2>/dev/null; then
++			kill -KILL "$child" 2>/dev/null || true
++		fi
++		wait "$child" 2>/dev/null || true
++		child=""
++	fi
++	log "Core" "manual stop (TERM/INT): core exited, cleaning up hijack rules"
++	logger -t nikki-rs "manual stop (TERM/INT): proxy stopped cleanly" 2>/dev/null || true
++	failopen_cleanup
 +	exit 0
 +}
 +trap stop_supervisor TERM INT
@@ -283,20 +1109,417 @@ index 0000000..86341da
 +	wait "$child"
 +	rc=$?
 +	child=""
-+	now=$(date +%s)
-+	awk -v now="$now" '$1 >= now - 60' "$CRASH_FILE" 2>/dev/null > "${CRASH_FILE}.tmp"
++	[ "$stopping" = 1 ] && exit 0
++	now=$(monotonic_now)
++	awk -v now="$now" '$1 >= now - 60 && $1 <= now' "$CRASH_FILE" 2>/dev/null > "${CRASH_FILE}.tmp"
 +	mv -f "${CRASH_FILE}.tmp" "$CRASH_FILE" 2>/dev/null
 +	echo "$now" >> "$CRASH_FILE"
 +	count=$(wc -l < "$CRASH_FILE" 2>/dev/null | tr -d ' ')
-+	log "Core" "core exited rc=$rc crashes_in_60s=${count:-0}"
++	log "Core" "core exited unexpectedly rc=$rc monotonic=${now}s crashes_in_60s=${count:-0}"
 +	if [ "${count:-0}" -ge 3 ]; then
-+		log "Core" "circuit breaker tripped, proxy stopped (direct mode)"
-+		logger -t nikki-rs "circuit breaker tripped, proxy stopped (direct mode)" 2>/dev/null || true
++		log "Core" "circuit breaker tripped (3 crashes in 60s), proxy stopped (direct mode)"
++		logger -t nikki-rs "circuit breaker tripped (3 crashes in 60s), proxy stopped (direct mode)" 2>/dev/null || true
 +		failopen_cleanup
 +		exit 1
 +	fi
 +	sleep 1
 +done
+diff --git a/nikki-rs/files/scripts/update-cn-ip.sh b/nikki-rs/files/scripts/update-cn-ip.sh
+new file mode 100755
+index 0000000..bace537
+--- /dev/null
++++ b/nikki-rs/files/scripts/update-cn-ip.sh
+@@ -0,0 +1,157 @@
++#!/bin/sh
++# 同源大陆 IP 列表更新脚本：从单一列表拆分 IPv4/IPv6 并校验后原子替换；
++# 任何步骤失败均不破坏现有文件与在线 nftables 规则。
++. /etc/nikki-rs/scripts/include.sh
++
++DEFAULT_CN_IP_URL="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.list"
++
++prepare_files
++mkdir -p "$NFT_DIR" 2>/dev/null
++
++url=$(uci -q get nikki-rs.proxy.china_mainland_ip_url 2>/dev/null)
++[ -n "$url" ] || url="$DEFAULT_CN_IP_URL"
++mixed_port=$(uci -q get nikki-rs.mixin.mixed_port 2>/dev/null)
++[ -n "$mixed_port" ] || mixed_port="7890"
++bypass_v4=$(uci -q get nikki-rs.proxy.bypass_china_mainland_ip 2>/dev/null)
++bypass_v6=$(uci -q get nikki-rs.proxy.bypass_china_mainland_ip6 2>/dev/null)
++
++tmpdir=$(mktemp -d "$TEMP_DIR/cn-ip.XXXXXX") || {
++	log "Proxy" "CN IP update failed: cannot create temp dir."
++	exit 1
++}
++trap 'rm -rf "$tmpdir"' EXIT
++
++raw="$tmpdir/cn.raw"
++v4="$tmpdir/geoip_cn.txt"
++v6="$tmpdir/geoip6_cn.txt"
++check_nft="$tmpdir/check.nft"
++
++log "Proxy" "Updating China Mainland IPv4/IPv6 list from single source: $url"
++
++downloaded=0
++if [ -n "$mixed_port" ]; then
++	if curl -s -f -m 60 --connect-timeout 10 --retry 1 -L -x "http://127.0.0.1:$mixed_port" -o "$raw" "$url" > /dev/null 2>&1; then
++		downloaded=1
++	fi
++fi
++if [ "$downloaded" = 0 ]; then
++	if curl -s -f -m 120 --connect-timeout 15 --retry 3 -L -o "$raw" "$url" > /dev/null 2>&1; then
++		downloaded=1
++	fi
++fi
++
++if [ "$downloaded" != 1 ] || [ ! -s "$raw" ]; then
++	log "Proxy" "CN IP update failed: download failed, keeping existing rules."
++	exit 1
++fi
++
++# 严格拆分为 IPv4 与 IPv6 CIDR，过滤注释、空行和非法条目
++awk -v v4f="$v4" -v v6f="$v6" '
++function valid_v4(s,    n, p, parts, i, o) {
++	n = split(s, p, "/")
++	if (n > 2) return 0
++	if (n == 2) {
++		if (p[2] !~ /^[0-9]+$/ || p[2] + 0 < 0 || p[2] + 0 > 32) return 0
++	}
++	if (split(p[1], parts, ".") != 4) return 0
++	for (i = 1; i <= 4; i++) {
++		if (parts[i] !~ /^[0-9]+$/ || parts[i] + 0 < 0 || parts[i] + 0 > 255) return 0
++	}
++	return 1
++}
++function valid_v6(s,    n, p) {
++	if (index(s, ":") == 0) return 0
++	n = split(s, p, "/")
++	if (n > 2) return 0
++	if (n == 2) {
++		if (p[2] !~ /^[0-9]+$/ || p[2] + 0 < 0 || p[2] + 0 > 128) return 0
++	}
++	if (p[1] !~ /^[0-9A-Fa-f:]+$/) return 0
++	return 1
++}
++{
++	sub(/\r$/, "")
++	gsub(/^[ \t]+|[ \t]+$/, "")
++	if ($0 == "" || substr($0, 1, 1) == "#") next
++	if (valid_v4($0)) {
++		if (!seen4[$0]++) print $0 > v4f
++	} else if (valid_v6($0)) {
++		if (!seen6[$0]++) print $0 > v6f
++	}
++}
++' "$raw"
++
++v4_count=$( [ -f "$v4" ] && wc -l < "$v4" | tr -d ' ' || echo 0 )
++v6_count=$( [ -f "$v6" ] && wc -l < "$v6" | tr -d ' ' || echo 0 )
++
++if [ "${v4_count:-0}" -lt 100 ]; then
++	log "Proxy" "CN IP update aborted: too few valid IPv4 entries (${v4_count:-0}), keeping existing rules."
++	exit 1
++fi
++
++# nft 语法离线校验（不修改内核规则）
++if command -v nft > /dev/null 2>&1; then
++	{
++		echo "table inet nikki_rs_cn_check {"
++		echo "  set china_ip {"
++		echo "    type ipv4_addr"
++		echo "    flags interval"
++		echo "    auto-merge"
++		echo "    elements = {"
++		awk 'NR>1{print ","} {printf "      %s", $0} END{print ""}' "$v4"
++		echo "    }"
++		echo "  }"
++		if [ "${v6_count:-0}" -ge 1 ]; then
++			echo "  set china_ip6 {"
++			echo "    type ipv6_addr"
++			echo "    flags interval"
++			echo "    auto-merge"
++			echo "    elements = {"
++			awk 'NR>1{print ","} {printf "      %s", $0} END{print ""}' "$v6"
++			echo "    }"
++			echo "  }"
++		fi
++		echo "}"
++	} > "$check_nft"
++	if ! nft -c -f "$check_nft" > /dev/null 2>&1; then
++		log "Proxy" "CN IP update aborted: nft dry-run validation failed, keeping existing rules."
++		exit 1
++	fi
++fi
++
++# 原子写入持久化列表文件
++mv -f "$v4" "$NFT_DIR/geoip_cn.txt" || exit 1
++if [ "${v6_count:-0}" -ge 50 ]; then
++	mv -f "$v6" "$NFT_DIR/geoip6_cn.txt" || exit 1
++fi
++
++# 若代理表已在线且启用了绕过大陆 IP，使用单次 nft 事务原子刷新集合
++if command -v nft > /dev/null 2>&1 && nft list table inet nikki-rs > /dev/null 2>&1; then
++	apply_nft="$tmpdir/apply.nft"
++	: > "$apply_nft"
++	if [ "$bypass_v4" = "1" ] && [ -s "$NFT_DIR/geoip_cn.txt" ]; then
++		{
++			echo "flush set inet nikki-rs china_ip"
++			echo "add element inet nikki-rs china_ip {"
++			awk 'NR>1{print ","} {printf "  %s", $0} END{print ""}' "$NFT_DIR/geoip_cn.txt"
++			echo "}"
++		} >> "$apply_nft"
++	fi
++	if [ "$bypass_v6" = "1" ] && [ -s "$NFT_DIR/geoip6_cn.txt" ]; then
++		{
++			echo "flush set inet nikki-rs china_ip6"
++			echo "add element inet nikki-rs china_ip6 {"
++			awk 'NR>1{print ","} {printf "  %s", $0} END{print ""}' "$NFT_DIR/geoip6_cn.txt"
++			echo "}"
++		} >> "$apply_nft"
++	fi
++	if [ -s "$apply_nft" ]; then
++		if ! nft -f "$apply_nft" > /dev/null 2>&1; then
++			log "Proxy" "CN IP live nft set refresh failed; existing live rules remain intact."
++			exit 1
++		fi
++	fi
++fi
++
++log "Proxy" "CN IP update successful (IPv4=${v4_count:-0}, IPv6=${v6_count:-0})."
++exit 0
+diff --git a/nikki-rs/files/scripts/update-zashboard.sh b/nikki-rs/files/scripts/update-zashboard.sh
+new file mode 100755
+index 0000000..51a152c
+--- /dev/null
++++ b/nikki-rs/files/scripts/update-zashboard.sh
+@@ -0,0 +1,227 @@
++#!/bin/sh
++# Zashboard 面板挂载、兼容校验更新与回滚脚本（默认使用 ROM 固定版本 v3.30.0）
++. /etc/nikki-rs/scripts/include.sh
++
++DEFAULT_ZASHBOARD_URL="https://github.com/Zephyruso/zashboard/releases/download/v3.30.0/dist-no-fonts.zip"
++
++prepare_files
++
++ui_internal=$(uci -q get nikki-rs.mixin.ui_internal 2>/dev/null)
++[ -n "$ui_internal" ] || ui_internal="1"
++ui_path=$(uci -q get nikki-rs.mixin.ui_path 2>/dev/null)
++[ -n "$ui_path" ] || ui_path="ui"
++ui_name=$(uci -q get nikki-rs.mixin.ui_name 2>/dev/null)
++[ -n "$ui_name" ] || ui_name="zashboard"
++ui_url=$(uci -q get nikki-rs.mixin.ui_url 2>/dev/null)
++[ -n "$ui_url" ] || ui_url="$DEFAULT_ZASHBOARD_URL"
++mixed_port=$(uci -q get nikki-rs.mixin.mixed_port 2>/dev/null)
++[ -n "$mixed_port" ] || mixed_port="7890"
++
++# 规范相对路径，防越界（Concord ServedDir 要求位于 RUN_DIR 内且不能为软链）
++case "$ui_path" in
++	/*|*..*) ui_path="ui" ;;
++esac
++case "$ui_name" in
++	/*|*..*|*/*) ui_name="zashboard" ;;
++esac
++
++TARGET_DIR="$RUN_DIR/$ui_path/$ui_name"
++CUSTOM_DIR="$UI_CUSTOM_DIR"
++BACKUP_DIR="${UI_CUSTOM_DIR}.bak"
++
++is_mounted() {
++	grep -q " $1 " /proc/mounts 2>/dev/null
++}
++
++unmount_target() {
++	if is_mounted "$TARGET_DIR"; then
++		umount "$TARGET_DIR" 2>/dev/null || umount -l "$TARGET_DIR" 2>/dev/null || true
++	fi
++}
++
++active_source_dir() {
++	if [ -f "$CUSTOM_DIR/index.html" ] && [ -d "$CUSTOM_DIR/assets" ]; then
++		echo "$CUSTOM_DIR"
++	elif [ -f "$UI_BUILTIN_DIR/index.html" ] && [ -d "$UI_BUILTIN_DIR/assets" ]; then
++		echo "$UI_BUILTIN_DIR"
++	else
++		echo ""
++	fi
++}
++
++mount_ui() {
++	unmount_target
++	[ "$ui_internal" = "1" ] && return 0
++	src=$(active_source_dir)
++	if [ -z "$src" ]; then
++		log "UI" "Zashboard assets not found in $CUSTOM_DIR or $UI_BUILTIN_DIR."
++		return 1
++	fi
++	[ -L "$TARGET_DIR" ] && rm -f "$TARGET_DIR"
++	mkdir -p "$TARGET_DIR" || return 1
++	if mount --bind "$src" "$TARGET_DIR" 2>/dev/null; then
++		mount -o remount,ro,bind "$TARGET_DIR" 2>/dev/null || true
++		return 0
++	fi
++	# 极少数环境无法 bind mount 时退化为实目录复制（避免符号链接被 Concord 拒绝）
++	rm -rf "$TARGET_DIR"
++	mkdir -p "$TARGET_DIR" || return 1
++	cp -a "$src/." "$TARGET_DIR/" || return 1
++	return 0
++}
++
++check_ui_http() {
++	[ "$ui_internal" = "1" ] && return 0
++	pidof concord > /dev/null 2>&1 || return 0
++	api_listen=$(yq -M '.external-controller // ""' "$RUN_PROFILE_PATH" 2>/dev/null)
++	[ -n "$api_listen" ] || return 0
++	case "$api_listen" in
++		0.0.0.0:*) api_listen="127.0.0.1:${api_listen#0.0.0.0:}" ;;
++		"[::]:"*) api_listen="127.0.0.1:${api_listen#\[::\]:}" ;;
++		:*) api_listen="127.0.0.1${api_listen}" ;;
++	esac
++	body=$(curl -s -f -m 5 "http://${api_listen}/ui/${ui_name}/" 2>/dev/null) || return 1
++	printf '%s' "$body" | grep -qi '<html' || return 1
++	return 0
++}
++
++validate_extracted_ui() {
++	dir="$1"
++	if [ ! -s "$dir/index.html" ]; then
++		log "UI" "Zashboard compat check failed: missing index.html."
++		return 1
++	fi
++	if ! grep -qi '<html' "$dir/index.html" || ! grep -qi '<script' "$dir/index.html"; then
++		log "UI" "Zashboard compat check failed: invalid index.html structure."
++		return 1
++	fi
++	if [ ! -d "$dir/assets" ]; then
++		log "UI" "Zashboard compat check failed: missing assets/ directory."
++		return 1
++	fi
++	js_cnt=$(find "$dir/assets" -type f -name '*.js' 2>/dev/null | wc -l | tr -d ' ')
++	css_cnt=$(find "$dir/assets" -type f -name '*.css' 2>/dev/null | wc -l | tr -d ' ')
++	if [ "${js_cnt:-0}" -lt 1 ] || [ "${css_cnt:-0}" -lt 1 ]; then
++		log "UI" "Zashboard compat check failed: assets missing js/css (js=${js_cnt:-0}, css=${css_cnt:-0})."
++		return 1
++	fi
++	if [ -n "$(find "$dir" -type l 2>/dev/null | head -n 1)" ]; then
++		log "UI" "Zashboard compat check failed: archive contains symlinks (refused by Concord)."
++		return 1
++	fi
++	size_kb=$(du -sk "$dir" 2>/dev/null | awk '{print $1}')
++	if [ "${size_kb:-0}" -lt 50 ] || [ "${size_kb:-0}" -gt 20480 ]; then
++		log "UI" "Zashboard compat check failed: abnormal size ${size_kb:-0} KB."
++		return 1
++	fi
++	# 预留至少 2 倍体积 + 2MB 空间，避免写满 AX6 flash
++	mkdir -p "$HOME_DIR/ui" 2>/dev/null
++	avail_kb=$(df -k "$HOME_DIR/ui" 2>/dev/null | awk 'NR==2 {print $4}')
++	need_kb=$((size_kb * 2 + 2048))
++	if [ -n "$avail_kb" ] && [ "$avail_kb" -lt "$need_kb" ]; then
++		log "UI" "Zashboard compat check failed: insufficient space (avail=${avail_kb}KB, need=${need_kb}KB)."
++		return 1
++	fi
++	return 0
++}
++
++do_rollback() {
++	unmount_target
++	if [ -f "$BACKUP_DIR/index.html" ] && [ -d "$BACKUP_DIR/assets" ]; then
++		rm -rf "$CUSTOM_DIR"
++		mv -f "$BACKUP_DIR" "$CUSTOM_DIR" || return 1
++		log "UI" "Zashboard rolled back to previous custom backup."
++	else
++		rm -rf "$CUSTOM_DIR" "$BACKUP_DIR"
++		log "UI" "Zashboard reset to built-in pinned version ($UI_BUILTIN_DIR)."
++	fi
++	if [ "$ui_internal" = "0" ]; then
++		mount_ui || return 1
++	fi
++	return 0
++}
++
++do_update() {
++	if ! command -v unzip > /dev/null 2>&1; then
++		log "UI" "Zashboard update failed: unzip command not found."
++		return 1
++	fi
++	tmpdir=$(mktemp -d "$TEMP_DIR/zashboard.XXXXXX") || return 1
++	trap 'rm -rf "$tmpdir"' EXIT
++
++	zipfile="$tmpdir/zashboard.zip"
++	extract="$tmpdir/extract"
++	mkdir -p "$extract"
++
++	log "UI" "Downloading Zashboard update from $ui_url"
++	downloaded=0
++	if [ -n "$mixed_port" ]; then
++		if curl -s -f -m 60 --connect-timeout 10 --retry 1 -L -x "http://127.0.0.1:$mixed_port" -o "$zipfile" "$ui_url" > /dev/null 2>&1; then
++			downloaded=1
++		fi
++	fi
++	if [ "$downloaded" = 0 ]; then
++		if curl -s -f -m 120 --connect-timeout 15 --retry 3 -L -o "$zipfile" "$ui_url" > /dev/null 2>&1; then
++			downloaded=1
++		fi
++	fi
++	if [ "$downloaded" != 1 ] || [ ! -s "$zipfile" ]; then
++		log "UI" "Zashboard update failed: download failed."
++		return 1
++	fi
++	if ! unzip -q "$zipfile" -d "$extract" > /dev/null 2>&1; then
++		log "UI" "Zashboard update failed: unzip failed."
++		return 1
++	fi
++
++	src_root="$extract"
++	if [ ! -f "$src_root/index.html" ] && [ -f "$src_root/dist/index.html" ]; then
++		src_root="$src_root/dist"
++	fi
++
++	if ! validate_extracted_ui "$src_root"; then
++		return 1
++	fi
++
++	mkdir -p "$HOME_DIR/ui" || return 1
++	rm -rf "$BACKUP_DIR"
++	if [ -d "$CUSTOM_DIR" ]; then
++		mv -f "$CUSTOM_DIR" "$BACKUP_DIR" || return 1
++	fi
++	mkdir -p "$CUSTOM_DIR" || { do_rollback; return 1; }
++	if ! cp -a "$src_root/." "$CUSTOM_DIR/"; then
++		log "UI" "Zashboard install failed, rolling back."
++		do_rollback
++		return 1
++	fi
++
++	if [ "$ui_internal" = "0" ]; then
++		if ! mount_ui || ! check_ui_http; then
++			log "UI" "Zashboard post-update verification failed, rolling back automatically."
++			do_rollback
++			return 1
++		fi
++	fi
++
++	log "UI" "Zashboard update verified and applied successfully."
++	return 0
++}
++
++case "${1:-}" in
++	mount)
++		mount_ui
++		;;
++	unmount)
++		unmount_target
++		;;
++	update)
++		do_update
++		;;
++	rollback)
++		do_rollback
++		;;
++	*)
++		echo "Usage: $0 {mount|unmount|update|rollback}" >&2
++		exit 1
++		;;
++esac
 diff --git a/nikki-rs/files/uci-defaults/init.sh b/nikki-rs/files/uci-defaults/init.sh
 index 9780ee1..281a2f7 100644
 --- a/nikki-rs/files/uci-defaults/init.sh
@@ -324,10 +1547,44 @@ index 9780ee1..281a2f7 100644
  uci del nikki-rs.config.init
  
 diff --git a/nikki-rs/files/ucode/hijack.ut b/nikki-rs/files/ucode/hijack.ut
-index 6458f1a..90a9483 100644
+index 6458f1a..0c899e1 100644
 --- a/nikki-rs/files/ucode/hijack.ut
 +++ b/nikki-rs/files/ucode/hijack.ut
-@@ -167,6 +167,12 @@
+@@ -159,6 +159,33 @@
+ 	const proxy_tcp_dport = split((uci.get('nikki-rs', 'proxy', 'proxy_tcp_dport') ?? '0-65535'), ' ');
+ 	const proxy_udp_dport = split((uci.get('nikki-rs', 'proxy', 'proxy_udp_dport') ?? '0-65535'), ' ');
+ 
++	// EasyTier 防套娃绕过：虚拟网段（默认 10.144.144.0/24 + 自动识别 config.toml ipv4）与 11010 端口
++	const easytier_ip = uci_array(uci.get('nikki-rs', 'proxy', 'easytier_ip'));
++	if (length(easytier_ip) == 0) {
++		push(easytier_ip, '10.144.144.0/24');
++	}
++	const easytier_conf = readfile('/etc/easytier/config.toml');
++	if (easytier_conf != null) {
++		for (let line in split(easytier_conf, '\n')) {
++			let m = match(trim(line), /^ipv4\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)(?:\/([0-9]+))?"/);
++			if (m != null) {
++				let octets = split(m[1], '.');
++				let plen = m[2] != null ? int(m[2]) : 24;
++				if (length(octets) == 4 && plen >= 0 && plen <= 32) {
++					let ipn = (int(octets[0]) << 24) | (int(octets[1]) << 16) | (int(octets[2]) << 8) | int(octets[3]);
++					let mask = plen == 0 ? 0 : ((0xFFFFFFFF << (32 - plen)) & 0xFFFFFFFF);
++					let net = ipn & mask;
++					let cidr = sprintf('%d.%d.%d.%d/%d', (net >> 24) & 255, (net >> 16) & 255, (net >> 8) & 255, net & 255, plen);
++					if (index(easytier_ip, cidr) < 0) push(easytier_ip, cidr);
++				}
++			}
++		}
++	}
++	const easytier_port = uci_array(uci.get('nikki-rs', 'proxy', 'easytier_port'));
++	if (length(easytier_port) == 0) {
++		push(easytier_port, '11010');
++	}
++
+ 	const cgroup_id = uci.get('nikki-rs', 'routing', 'cgroup_id') ?? '0x12071207';
+ 	const cgroup_name = uci.get('nikki-rs', 'routing', 'cgroup_name') ?? 'nikki-rs';
+ 	const tproxy_fw_mark = uci.get('nikki-rs', 'routing', 'tproxy_fw_mark') ?? '0x82';
+@@ -167,6 +194,12 @@
  	const tun_fw_mark = uci.get('nikki-rs', 'routing', 'tun_fw_mark') ?? '0x83';
  	const tun_fw_mask = uci.get('nikki-rs', 'routing', 'tun_fw_mask') ?? '0xFF';
  	const tun_fw_umask = fw4.hex(~tun_fw_mask & 0xFFFFFFFF);
@@ -340,24 +1597,84 @@ index 6458f1a..90a9483 100644
  
  	// Reserve only the upper 16 ct mark bits; never copy them into packet marks.
  	// Keep the generation outside the service run directory so reload/cleanup
-@@ -676,6 +682,7 @@ table inet nikki-rs {
+@@ -347,6 +380,26 @@ table inet nikki-rs {
+ 		{% endif %}
+ 	}
+ 
++	set easytier_ip {
++		type ipv4_addr
++		flags interval
++		auto-merge
++		{% if (length(easytier_ip) > 0): %}
++		elements = {
++			{{ join(', ', easytier_ip) }}
++		}
++		{% endif %}
++	}
++
++	set easytier_port {
++		type inet_service
++		{% if (length(easytier_port) > 0): %}
++		elements = {
++			{{ join(', ', easytier_port) }}
++		}
++		{% endif %}
++	}
++
+ 	{% if (router_proxy): %}
+ 	{% if (length(dns_hijack_nfproto) > 0): %}
+ 	chain router_dns_hijack {
+@@ -594,6 +647,11 @@ table inet nikki-rs {
+ 	{% if (router_proxy): %}
+ 	chain nat_output {
+ 		type nat hook output priority filter; policy accept;
++		oifname "easytier*" counter return
++		ip daddr @easytier_ip counter return
++		ip saddr @easytier_ip counter return
++		meta l4proto { tcp, udp } th dport @easytier_port counter return
++		meta l4proto { tcp, udp } th sport @easytier_port counter return
+ 		{% if (cgroups_version == 1): %}
+ 		meta cgroup {{ cgroup_id }} counter return
+ 		{% elif (cgroups_version == 2): %}
+@@ -635,6 +693,11 @@ table inet nikki-rs {
+ 	{% if (length(mangle_protocols) > 0): %}
+ 	chain mangle_output {
+ 		type route hook output priority mangle; policy accept;
++		oifname "easytier*" counter return
++		ip daddr @easytier_ip counter return
++		ip saddr @easytier_ip counter return
++		meta l4proto { tcp, udp } th dport @easytier_port counter return
++		meta l4proto { tcp, udp } th sport @easytier_port counter return
+ 		meta l4proto != { {{ join(', ', mangle_protocols) }} } counter return
+ 		ct direction reply counter return
+ 		{% if (cgroups_version == 1): %}
+@@ -676,6 +739,11 @@ table inet nikki-rs {
  	{% if (lan_proxy): %}
  	chain dstnat {
  		type nat hook prerouting priority dstnat + 1; policy accept;
 +		iifname "easytier*" counter return
++		ip daddr @easytier_ip counter return
++		ip saddr @easytier_ip counter return
++		meta l4proto { tcp, udp } th dport @easytier_port counter return
++		meta l4proto { tcp, udp } th sport @easytier_port counter return
  		{% if (length(dns_hijack_nfproto) > 0): %}
  		iifname @lan_inbound_device jump lan_dns_hijack
  		{% endif %}
-@@ -723,6 +730,7 @@ table inet nikki-rs {
+@@ -723,7 +791,12 @@ table inet nikki-rs {
  
  	chain mangle_prerouting_lan {
  		type filter hook prerouting priority mangle; policy accept;
 +		iifname "easytier*" counter return
  		iifname != @lan_inbound_device counter return
++		ip daddr @easytier_ip counter return
++		ip saddr @easytier_ip counter return
++		meta l4proto { tcp, udp } th dport @easytier_port counter return
++		meta l4proto { tcp, udp } th sport @easytier_port counter return
  		meta l4proto != { {{ join(', ', mangle_protocols) }} } counter return
  		ct direction reply counter return
+ 		fib daddr type { local, broadcast, anycast, multicast } counter return
 diff --git a/nikki-rs/files/ucode/mixin.uc b/nikki-rs/files/ucode/mixin.uc
-index f9043a0..2a17452 100644
+index f9043a0..19463a8 100644
 --- a/nikki-rs/files/ucode/mixin.uc
 +++ b/nikki-rs/files/ucode/mixin.uc
 @@ -12,6 +12,23 @@ const ubus = connect();
@@ -384,8 +1701,22 @@ index f9043a0..2a17452 100644
  const outbound_interface = uci.get('nikki-rs', 'mixin', 'outbound_interface');
  const outbound_interface_status = ubus.call('network.interface', 'status', { 'interface': outbound_interface });
  const outbound_device = outbound_interface_status?.l3_device ?? outbound_interface_status?.device ?? '';
-@@ -28,8 +45,17 @@ if (!uci_bool(uci.get('nikki-rs', 'mixin', 'ui_internal'))) {
- 	config['external-ui-name'] = uci.get('nikki-rs', 'mixin', 'ui_name');
+@@ -24,12 +41,29 @@ config['ipv6'] = uci_bool(uci.get('nikki-rs', 'mixin', 'ipv6'));
+ config['quic'] = uci_bool(uci.get('nikki-rs', 'mixin', 'quic'));
+ 
+ if (!uci_bool(uci.get('nikki-rs', 'mixin', 'ui_internal'))) {
+-	config['external-ui'] = uci.get('nikki-rs', 'mixin', 'ui_path');
+-	config['external-ui-name'] = uci.get('nikki-rs', 'mixin', 'ui_name');
++	let ui_path = trim(uci.get('nikki-rs', 'mixin', 'ui_path') ?? '');
++	if (ui_path == '' || substr(ui_path, 0, 1) == '/' || index(ui_path, '..') >= 0) {
++		ui_path = 'ui';
++	}
++	let ui_name = trim(uci.get('nikki-rs', 'mixin', 'ui_name') ?? '');
++	if (ui_name == '' || index(ui_name, '/') >= 0 || index(ui_name, '..') >= 0) {
++		ui_name = 'zashboard';
++	}
++	config['external-ui'] = ui_path;
++	config['external-ui-name'] = ui_name;
  	config['external-ui-url'] = uci.get('nikki-rs', 'mixin', 'ui_url');
  }
 -config['external-controller'] = uci.get('nikki-rs', 'mixin', 'api_listen');
@@ -404,7 +1735,31 @@ index f9043a0..2a17452 100644
  
  config['allow-lan'] = uci_bool(uci.get('nikki-rs', 'mixin', 'allow_lan'));
  config['port'] = uci_int(uci.get('nikki-rs', 'mixin', 'http_port'));
-@@ -414,4 +440,9 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
+@@ -199,6 +233,23 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
+ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameserver'))) {
+ 	config['dns']['proxy-server-nameserver'] = uci_array(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameservers'));
+ }
++// Concord 校验硬约束：respect-rules 为 true 时 proxy-server-nameserver 不得为空
++if (config['dns']['respect-rules'] === true) {
++	if (config['dns']['proxy-server-nameserver'] == null || length(config['dns']['proxy-server-nameserver']) == 0) {
++		const fallback_psn = uci_array(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameservers'));
++		config['dns']['proxy-server-nameserver'] = length(fallback_psn) > 0
++			? fallback_psn
++			: [ 'https://dns.alidns.com/dns-query', 'https://223.5.5.5/dns-query' ];
++	}
++}
++if (config['dns']['enable'] === true && uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
++	if (config['dns']['default-nameserver'] == null || length(config['dns']['default-nameserver']) == 0) {
++		config['dns']['default-nameserver'] = [ '223.5.5.5' ];
++	}
++	if (config['dns']['nameserver'] == null || length(config['dns']['nameserver']) == 0) {
++		config['dns']['nameserver'] = [ '223.5.5.5' ];
++	}
++}
+ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver_policy'))) {
+ 	config['dns']['nameserver-policy'] = {};
+ 	uci.foreach('nikki-rs', 'nameserver_policy', (section) => {
+@@ -414,4 +465,9 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
  
  }
  

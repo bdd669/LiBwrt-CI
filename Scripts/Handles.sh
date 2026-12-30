@@ -27,18 +27,30 @@ for KCFG in "$WRT_DIR"/target/linux/generic/config-6.*; do
 	echo "已启用 IKCONFIG: $KCFG"
 done
 
-# 1b. Nikki RS 外壳适配 Concord（替换核心依赖、init CLI、LuCI 版本查询）
+# 1b. Nikki RS 外壳适配 Concord（强校验：先 dry-run 再 apply，失败立即 exit 1）
 NIKKI_RS_DIR=$(find "$WRT_DIR/package" -maxdepth 2 -type d -name 'OpenWrt-nikki-rs' -print -quit 2>/dev/null || true)
 [ -n "$NIKKI_RS_DIR" ] && [ -d "$NIKKI_RS_DIR" ] || { echo "ERROR: 未找到 OpenWrt-nikki-rs 包目录" >&2; exit 1; }
 if ! grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init"; then
-	patch -d "$NIKKI_RS_DIR" -p1 --forward < "$NIKKI_RS_CONCORD_PATCH"
+	if ! patch -d "$NIKKI_RS_DIR" -p1 --forward --batch --fuzz=0 --dry-run < "$NIKKI_RS_CONCORD_PATCH"; then
+		echo "ERROR: Nikki RS Concord 适配补丁 dry-run 失败，中断构建" >&2
+		exit 1
+	fi
+	if ! patch -d "$NIKKI_RS_DIR" -p1 --forward --batch --fuzz=0 < "$NIKKI_RS_CONCORD_PATCH"; then
+		echo "ERROR: Nikki RS Concord 适配补丁应用失败，中断构建" >&2
+		exit 1
+	fi
 fi
 grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: Nikki RS init PROG 未切换为 concord" >&2; exit 1; }
 grep -q 'run -d "$RUN_DIR" -c "$RUN_PROFILE_PATH"' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: Concord supervisor 未使用正确 run 参数" >&2; exit 1; }
+grep -q '/proc/uptime' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: supervisor 未使用 /proc/uptime 单调时间" >&2; exit 1; }
 grep -q '+concord' "$NIKKI_RS_DIR/nikki-rs/Makefile" || { echo "ERROR: nikki-rs 依赖未切换为 concord" >&2; exit 1; }
 grep -q 'cleanup_hijack_rules' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: hijack 失败清理逻辑缺失" >&2; exit 1; }
+grep -q 'proxy-server-nameserver' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: DNS 兜底校验缺失" >&2; exit 1; }
 grep -q 'concord --version' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs" || { echo "ERROR: LuCI 版本查询未切换为 concord" >&2; exit 1; }
-echo "已应用 Nikki RS Concord 适配补丁: $NIKKI_RS_DIR"
+[ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-cn-ip.sh" ] || { echo "ERROR: 缺少 update-cn-ip.sh" >&2; exit 1; }
+[ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-zashboard.sh" ] || { echo "ERROR: 缺少 update-zashboard.sh" >&2; exit 1; }
+! grep -q 'clash-rs' "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js" || { echo "ERROR: app.js 仍残留 clash-rs 文案" >&2; exit 1; }
+echo "已强校验并应用 Nikki RS Concord 适配补丁: $NIKKI_RS_DIR"
 
 # 2. 替换为 AX6 fork 优化版 nss-zk.qos（去除 tc 不支持的 ECN 传参报错噪音）
 FEED_SQM="$WRT_DIR/feeds/sqm_scripts_nss/sqm-scripts-nss/files/nss-zk.qos"
@@ -51,6 +63,7 @@ cmp -s "$SQM_FORK_SRC" "$FEED_SQM" || { echo "ERROR: SQM fork 替换后校验不
 echo "已内嵌 SQM fork 脚本: $FEED_SQM"
 
 # 3. 修复上游 SQM hotplug 的环境变量泄漏与 wan6 误停 wan 的问题（sqm-scripts 编译时自动应用）
+grep -q '^--- ' "$SQM_PATCH_SRC" && grep -q '^+++ ' "$SQM_PATCH_SRC" || { echo "ERROR: SQM hotplug 补丁格式异常" >&2; exit 1; }
 SQM_PKG_DIR="$WRT_DIR/feeds/packages/net/sqm-scripts"
 if [ ! -d "$SQM_PKG_DIR" ]; then
 	SQM_PKG_DIR=$(find "$WRT_DIR/feeds" -maxdepth 4 -type d -name 'sqm-scripts' -print -quit 2>/dev/null || true)

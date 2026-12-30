@@ -26,9 +26,13 @@ define Package/easytier
 endef
 
 define Package/easytier/description
-	Minimal EasyTier package: only easytier-core, easytier-cli and a clean procd init script.
-	No LuCI app, no online downloader, no automatic firewall changes.
-	Edit /etc/easytier/config.toml, then: /etc/init.d/easytier enable && /etc/init.d/easytier start
+	Minimal EasyTier package: easytier-core, easytier-cli, clean procd init script and example templates.
+	Disabled by default on boot; no pre-populated config.toml.
+	Configure via LuCI (Services -> EasyTier) or /etc/easytier/config.toml.
+endef
+
+define Package/easytier/conffiles
+/etc/easytier/config.toml
 endef
 
 define Build/Compile
@@ -43,6 +47,15 @@ define Package/easytier/install
 	$(INSTALL_DIR) $(1)/etc/easytier
 	$(INSTALL_DATA) ./files/etc/easytier/router.toml.example $(1)/etc/easytier/router.toml.example
 	$(INSTALL_DATA) ./files/etc/easytier/phone.toml.example $(1)/etc/easytier/phone.toml.example
+endef
+
+define Package/easytier/postinst
+#!/bin/sh
+# 默认不开机自启，由用户在 LuCI 或命令行按需开启
+if [ -n "$${IPKG_INSTROOT}" ]; then
+	rm -f "$${IPKG_INSTROOT}"/etc/rc.d/S*easytier "$${IPKG_INSTROOT}"/etc/rc.d/K*easytier
+fi
+exit 0
 endef
 
 $(eval $(call BuildPackage,easytier))

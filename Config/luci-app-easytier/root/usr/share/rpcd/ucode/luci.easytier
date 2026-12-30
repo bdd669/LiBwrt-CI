@@ -1,0 +1,106 @@
+#!/usr/bin/ucode
+
+'use strict';
+
+import { access, chmod, mkdir, popen, readfile, rename, unlink, writefile } from 'fs';
+
+const CONF_DIR = '/etc/easytier';
+const CONF_FILE = '/etc/easytier/config.toml';
+const EXAMPLE_FILE = '/etc/easytier/router.toml.example';
+const INIT_SCRIPT = '/etc/init.d/easytier';
+
+function run_capture(cmd) {
+	const p = popen(cmd);
+	if (!p) return '';
+	const out = p.read('all') ?? '';
+	p.close();
+	return trim(out);
+}
+
+const methods = {
+	status: {
+		call: function() {
+			const running = system('pidof easytier-core >/dev/null 2>&1') == 0;
+			const enabled = system(`${INIT_SCRIPT} enabled >/dev/null 2>&1`) == 0;
+			const config_exists = !!access(CONF_FILE, 'r');
+			const version = run_capture('/usr/bin/easytier-core --version 2>/dev/null');
+			let node_info = '';
+			let peer_info = '';
+			if (running) {
+				node_info = run_capture('/usr/bin/easytier-cli -p 127.0.0.1:15888 node 2>&1');
+				peer_info = run_capture('/usr/bin/easytier-cli -p 127.0.0.1:15888 peer 2>&1');
+			}
+			return {
+				running: running,
+				enabled: enabled,
+				config_exists: config_exists,
+				version: version,
+				node_info: node_info,
+				peer_info: peer_info
+			};
+		}
+	},
+	action: {
+		args: { op: 'op' },
+		call: function(req) {
+			const op = req.args?.op ?? '';
+			if (index(['start', 'stop', 'restart', 'enable', 'disable'], op) < 0) {
+				return { success: false, message: '不支持的操作' };
+			}
+			if (op == 'start' || op == 'restart') {
+				const raw = readfile(CONF_FILE);
+				if (raw == null || length(trim(raw)) == 0) {
+					return { success: false, message: '未找到 /etc/easytier/config.toml 或内容为空，请先保存有效配置。' };
+				}
+				if (index(raw, 'REPLACE_ME') >= 0 || !match(raw, /(^|\n)[ \t]*network_name[ \t]*=/)) {
+					return { success: false, message: 'config.toml 缺少 network_name 或仍含模板占位值 REPLACE_ME，拒绝启动。' };
+				}
+			}
+			const rc = system([INIT_SCRIPT, op]);
+			return {
+				success: rc == 0,
+				message: rc == 0 ? '操作已执行' : `执行失败（退出码 ${rc}）`
+			};
+		}
+	},
+	read_config: {
+		args: { template: false },
+		call: function(req) {
+			const use_template = !!req.args?.template;
+			const path = use_template ? EXAMPLE_FILE : CONF_FILE;
+			const exists = !!access(path, 'r');
+			const content = exists ? (readfile(path) ?? '') : '';
+			return {
+				exists: exists,
+				path: path,
+				content: content
+			};
+		}
+	},
+	write_config: {
+		args: { content: '' },
+		call: function(req) {
+			const content = req.args?.content ?? '';
+			if (length(trim(content)) == 0) {
+				if (access(CONF_FILE, 'r')) {
+					unlink(CONF_FILE);
+				}
+				return { success: true, removed: true, message: '已清空并移除 /etc/easytier/config.toml' };
+			}
+			mkdir(CONF_DIR, 0o755);
+			const tmp = `${CONF_FILE}.tmp`;
+			if (writefile(tmp, content) == null) {
+				return { success: false, message: '写入临时配置文件失败' };
+			}
+			chmod(tmp, 0o600);
+			if (!rename(tmp, CONF_FILE)) {
+				unlink(tmp);
+				return { success: false, message: '保存 /etc/easytier/config.toml 失败' };
+			}
+			chmod(CONF_FILE, 0o600);
+			return { success: true, removed: false, message: '已保存到 /etc/easytier/config.toml（权限 0600）' };
+		}
+	}
+};
+
+return { 'luci.easytier': methods };

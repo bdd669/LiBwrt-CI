@@ -1,0 +1,21 @@
+{
+	"luci-app-easytier": {
+		"description": "Grant access to EasyTier status, service control, and config.toml editor",
+		"read": {
+			"ubus": {
+				"luci.easytier": [
+					"status",
+					"read_config"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.easytier": [
+					"action",
+					"write_config"
+				]
+			}
+		}
+	}
+}
