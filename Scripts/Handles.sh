@@ -43,11 +43,13 @@ if ! grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.i
 	fi
 fi
 grep -q '^PROG="/usr/bin/concord"' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: Nikki RS init PROG 未切换为 concord" >&2; exit 1; }
-grep -q 'run -d "$RUN_DIR" -c "$RUN_PROFILE_PATH"' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: Concord supervisor 未使用正确 run 参数" >&2; exit 1; }
+grep -q 'run -d "$CORE_HOME_DIR" -c "$RUN_PROFILE_PATH"' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: Concord supervisor 未使用 tmpfs CORE_HOME_DIR" >&2; exit 1; }
+grep -q 'trap reload_core HUP' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: supervisor 未捕获 HUP 转发重载" >&2; exit 1; }
 grep -q '/proc/uptime' "$NIKKI_RS_DIR/nikki-rs/files/scripts/supervise.sh" || { echo "ERROR: supervisor 未使用 /proc/uptime 单调时间" >&2; exit 1; }
 grep -q '+concord' "$NIKKI_RS_DIR/nikki-rs/Makefile" || { echo "ERROR: nikki-rs 依赖未切换为 concord" >&2; exit 1; }
 grep -q 'cleanup_hijack_rules' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: hijack 失败清理逻辑缺失" >&2; exit 1; }
 grep -q 'proxy-server-nameserver' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: DNS 兜底校验缺失" >&2; exit 1; }
+grep -q 'config apply failed' "$NIKKI_RS_DIR/nikki-rs/files/nikki-rs.init" || { echo "ERROR: 缺少运行期 apply 拒载兜底检查" >&2; exit 1; }
 grep -q 'concord --version' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd/ucode/luci.nikki-rs" || { echo "ERROR: LuCI 版本查询未切换为 concord" >&2; exit 1; }
 [ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-cn-ip.sh" ] || { echo "ERROR: 缺少 update-cn-ip.sh" >&2; exit 1; }
 [ -f "$NIKKI_RS_DIR/nikki-rs/files/scripts/update-zashboard.sh" ] || { echo "ERROR: 缺少 update-zashboard.sh" >&2; exit 1; }
@@ -55,6 +57,8 @@ grep -q 'concord --version' "$NIKKI_RS_DIR/luci-app-nikki-rs/root/usr/share/rpcd
 grep -q 'const routing_mark = 7894' "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" || { echo "ERROR: routing-mark 非独立 7894" >&2; exit 1; }
 ! grep -E "config\['routing-mark'\][[:space:]]*=.*tproxy_fw_mark|routing_mark[[:space:]]*=.*tproxy_fw_mark" "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" | grep -v '^[[:space:]]*//' | grep -q . || { echo "ERROR: routing-mark 仍被 tproxy_fw_mark 覆写" >&2; exit 1; }
 grep -q 'filter_active_rulesets' "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" || { echo "ERROR: rule-set 过滤缺失" >&2; exit 1; }
+grep -q 'cn_fakeip_link' "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" || { echo "ERROR: 大陆 IP 绕过与 fake-ip 联动缺失" >&2; exit 1; }
+grep -q './providers/rule/%s.%s' "$NIKKI_RS_DIR/nikki-rs/files/ucode/mixin.uc" || { echo "ERROR: rule-providers 未使用相对路径 ./providers/rule/" >&2; exit 1; }
 grep -q "0x1ed6" "$NIKKI_RS_DIR/nikki-rs/files/ucode/hijack.ut" || { echo "ERROR: hijack.ut 缺少独立 routing-mark 0x1ed6 放行" >&2; exit 1; }
 ! grep -q "push(bypass_fwmark, { mark: tproxy_fw_mark" "$NIKKI_RS_DIR/nikki-rs/files/ucode/hijack.ut" || { echo "ERROR: hijack.ut 严禁把 tproxy_fw_mark 加入 bypass_fwmark" >&2; exit 1; }
 ! grep -q "value('concord')" "$NIKKI_RS_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js" || { echo "ERROR: profile.js UA 下拉含 concord" >&2; exit 1; }

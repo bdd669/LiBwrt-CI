@@ -1,12 +1,12 @@
 diff --git a/luci-app-nikki-rs/Makefile b/luci-app-nikki-rs/Makefile
-index d72b9c7..ab5b6c5 100644
+index d72b9c7..0cfd74b 100644
 --- a/luci-app-nikki-rs/Makefile
 +++ b/luci-app-nikki-rs/Makefile
 @@ -1,6 +1,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_VERSION:=1.0.9
-+PKG_RELEASE:=2
++PKG_RELEASE:=3
  
  LUCI_TITLE:=LuCI Support for nikki-rs
  LUCI_DEPENDS:=+luci-base +nikki-rs
@@ -416,7 +416,7 @@ index fdae483..88d12e0 100644
  		args: { method: 'method', path: 'path', query: 'query', body: 'body' },
  		call: function(req) {
 diff --git a/nikki-rs/Makefile b/nikki-rs/Makefile
-index 125b49a..d81d57e 100644
+index 125b49a..8ec936b 100644
 --- a/nikki-rs/Makefile
 +++ b/nikki-rs/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -424,7 +424,7 @@ index 125b49a..d81d57e 100644
  PKG_NAME:=nikki-rs
  PKG_VERSION:=1.0.9
 -PKG_RELEASE:=1
-+PKG_RELEASE:=2
++PKG_RELEASE:=3
  
  PKG_LICENSE:=GPL3.0+
  PKG_MAINTAINER:=Joseph Mory <morytyann@gmail.com>
@@ -467,22 +467,94 @@ index 125b49a..d81d57e 100644
  	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
  	$(INSTALL_DATA) $(CURDIR)/files/nikki-rs.upgrade $(1)/lib/upgrade/keep.d/nikki-rs
 diff --git a/nikki-rs/files/default.yaml b/nikki-rs/files/default.yaml
-index 29bf796..2ba107a 100644
+index 29bf796..0f0cc94 100644
 --- a/nikki-rs/files/default.yaml
 +++ b/nikki-rs/files/default.yaml
-@@ -5,10 +5,10 @@ mode: Rule
- log-level: error 
+@@ -2,13 +2,10 @@ mixed-port: 7890
+ tproxy-port: 7892
+ allow-lan: true
+ mode: Rule
+-log-level: error 
++log-level: error
  ipv6: true
- quic: true
+-quic: true
 -external-controller: 0.0.0.0:9999
-+external-controller: 127.0.0.1:9999
- cors-allow-origins:
-   - "*"
+-cors-allow-origins:
+-  - "*"
 -secret: "123456"
++external-controller: 127.0.0.1:9999
 +secret: ""
  find-process-mode: "off"
  routing-mark: 7894
  dns:
+@@ -24,10 +21,6 @@ dns:
+   fake-ip-filter:
+     - "rule-set:geosite-cn"
+     - "rule-set:apple-cn"
+-
+-  black-filter: 
+-    - "rule-set:ads"
+-
+   nameserver: [127.0.0.1]
+ hosts:
+   'time.android.com': 203.107.6.88
+@@ -127,43 +120,48 @@ rules:
+  - RULE-SET,telegramip,📲 电报信息,no-resolve
+  - MATCH,🐟 漏网之鱼
+ rule-providers:
++  ai:
++    type: file
++    behavior: domain
++    format: mrs
++    path: ./providers/rule/ai.mrs
+   ads:
+     type: file
+     behavior: domain
+     format: mrs
+-    path: rule_set/ads.mrs
++    path: ./providers/rule/ads.mrs
+   microsoft-cn:
+     type: file
+     behavior: domain
+     format: mrs
+-    path: rule_set/microsoft-cn.mrs
++    path: ./providers/rule/microsoft-cn.mrs
+   apple-cn:
+     type: file
+     behavior: domain
+     format: mrs
+-    path: rule_set/apple-cn.mrs
++    path: ./providers/rule/apple-cn.mrs
+   google-lite:
+     type: file
+     behavior: domain
+     format: mrs
+-    path: rule_set/google-lite.mrs
++    path: ./providers/rule/google-lite.mrs
+   youtube:
+     type: file
+     behavior: domain
+     format: mrs
+-    path: rule_set/youtube.mrs
++    path: ./providers/rule/youtube.mrs
+   media:
+     type: file
+     behavior: domain
+     format: mrs
+-    path: rule_set/media.mrs
++    path: ./providers/rule/media.mrs
+   telegramip:
+     type: file
+     behavior: ipcidr
+     format: mrs
+-    path: rule_set/telegramip.mrs
++    path: ./providers/rule/telegramip.mrs
+   geosite-cn:
+     type: file
+     behavior: domain
+     format: mrs
+-    path: rule_set/geosite-cn.mrs
++    path: ./providers/rule/geosite-cn.mrs
 diff --git a/nikki-rs/files/mixin.yaml b/nikki-rs/files/mixin.yaml
 index b569844..d796043 100644
 --- a/nikki-rs/files/mixin.yaml
@@ -499,7 +571,7 @@ index b569844..d796043 100644
  # For example:
  #
 diff --git a/nikki-rs/files/nikki-rs.conf b/nikki-rs/files/nikki-rs.conf
-index 9392b81..3fe1167 100644
+index 9392b81..94a8a8c 100644
 --- a/nikki-rs/files/nikki-rs.conf
 +++ b/nikki-rs/files/nikki-rs.conf
 @@ -8,7 +8,7 @@ config config 'config'
@@ -608,6 +680,15 @@ index 9392b81..3fe1167 100644
  	list cgroup 'services/netbird'
  	list cgroup 'services/qbittorrent'
  	list cgroup 'services/sysntpd'
+@@ -265,7 +274,7 @@ config routing 'routing'
+ config editor 'editor'
+ 
+ config log 'log'
+-	option clear_at_stop '1'
++	option clear_at_stop '0'
+ 	option scheduled_clear '0'
+ 	option scheduled_clear_cron '0 3 * * *'
+ 	option scheduled_clear_size_limit '1'
 @@ -277,10 +286,9 @@ config rule_provider
  	option url 'https://github.com/DustinWin/ruleset_geodata/releases/download/mihomo-ruleset/ai.mrs'
  	option file_format 'mrs'
@@ -719,7 +800,7 @@ index 9392b81..3fe1167 100644
  config ebpf 'ebpf'
  	option enabled '0'
 diff --git a/nikki-rs/files/nikki-rs.init b/nikki-rs/files/nikki-rs.init
-index 86a53c7..4ce0f78 100644
+index 86a53c7..5f44e38 100644
 --- a/nikki-rs/files/nikki-rs.init
 +++ b/nikki-rs/files/nikki-rs.init
 @@ -4,7 +4,7 @@ START=99
@@ -905,7 +986,7 @@ index 86a53c7..4ce0f78 100644
  				log "Profile" "Check failed."
  				log "Profile" "TUN should be defined."
  				log "App" "Exit."
-@@ -322,39 +364,39 @@ start_service() {
+@@ -322,39 +364,45 @@ start_service() {
  	elif [ "$core_only" = 0 ] && [ "$ebpf_enabled" = 1 ]; then
  		log "Profile" "Checking eBPF..."
  		if yq -M -e '(has("ebpf") and (.ebpf | .enable)) | not' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
@@ -939,6 +1020,12 @@ index 86a53c7..4ce0f78 100644
  	fi
 +	rm -f "$prev_profile_backup"
  	cleanup_ecmp_backup
++	# 将规则集复制到 tmpfs CORE_HOME_DIR/providers/rule（Concord 禁止规则集越界或跨软链，且避免运行期写 NAND）
++	mkdir -p "$CORE_HOME_DIR/providers/rule" "$CORE_HOME_DIR/providers/proxy" 2>/dev/null
++	if [ -d "$RULE_PROVIDERS_DIR" ]; then
++		cp -f "$RULE_PROVIDERS_DIR"/* "$CORE_HOME_DIR/providers/rule/" 2>/dev/null || true
++	fi
++	wc -l < "$CORE_LOG_PATH" 2>/dev/null | tr -d ' ' > "$TEMP_DIR/core-log-offset"
  	# start core
  	log "Core" "Start."
  	procd_open_instance nikki-rs
@@ -954,7 +1041,7 @@ index 86a53c7..4ce0f78 100644
  
  	procd_append_param limits nproc="${rlimit_nproc_soft} ${rlimit_nproc_hard}"
  	procd_append_param limits as="${rlimit_address_space_soft:-unlimited} ${rlimit_address_space_hard:-unlimited}"
-@@ -378,11 +420,19 @@ start_service() {
+@@ -378,11 +426,19 @@ start_service() {
  	local mixin_rule_provider rule_provider_scheduled_update rule_provider_scheduled_update_cron
  	config_get_bool mixin_rule_provider "mixin" "rule_provider" 0
  	config_get_bool rule_provider_scheduled_update "mixin" "rule_provider_scheduled_update" 0
@@ -975,7 +1062,32 @@ index 86a53c7..4ce0f78 100644
  	# set started flag
  	touch "$STARTED_FLAG_PATH"
  }
-@@ -528,13 +578,20 @@ service_started() {
+@@ -500,6 +556,24 @@ service_started() {
+ 				fi
+ 			fi
+ 		fi
++		# 防止 Concord 运行期 apply 拒载回退内置拒绝配置时仍强行下发劫持导致全网断联
++		local core_wait=0 core_offset=0
++		[ -f "$TEMP_DIR/core-log-offset" ] && core_offset=$(cat "$TEMP_DIR/core-log-offset" 2>/dev/null)
++		[ -n "$core_offset" ] || core_offset=0
++		while [ "$core_wait" -lt 2 ]; do
++			if tail -n "+$((core_offset + 1))" "$CORE_LOG_PATH" 2>/dev/null | grep -q 'config apply failed'; then
++				log "Core" "Concord rejected config at runtime (config apply failed), aborting hijack to stay in direct mode."
++				logger -t nikki-rs "config apply failed at runtime, proxy aborted (direct mode)" 2>/dev/null || true
++				{
++					echo "[$(date "+%Y-%m-%d %H:%M:%S")] runtime config apply failed, hijack aborted"
++					tail -n "+$((core_offset + 1))" "$CORE_LOG_PATH" 2>/dev/null | tail -n 20
++				} >> "$LIFECYCLE_LOG_PATH" 2>/dev/null
++				failopen_cleanup
++				return 1
++			fi
++			sleep 1
++			core_wait=$((core_wait + 1))
++		done
+ 		# ip route and rule
+ 		if [ "$tproxy_enable" = 1 ]; then
+ 			if [ "$ipv4_proxy" = 1 ]; then
+@@ -528,13 +602,20 @@ service_started() {
  			ip -6 route add "$fake_ip6_range" dev "$dummy_device"
  		fi
  		# hijack
@@ -997,7 +1109,7 @@ index 86a53c7..4ce0f78 100644
  		fi
  	fi
  }
-@@ -559,47 +616,16 @@ cleanup() {
+@@ -559,47 +640,16 @@ cleanup() {
  	## log config
  	local log_clear_at_stop
  	config_get_bool log_clear_at_stop "log" "clear_at_stop" 0
@@ -1048,7 +1160,7 @@ index 86a53c7..4ce0f78 100644
  	# revert fix compatible with dockerd
  	## kmod-br-netfilter
  	if rm "$BRIDGE_NF_CALL_IPTABLES_FLAG_PATH" > /dev/null 2>&1; then
-@@ -610,6 +636,7 @@ cleanup() {
+@@ -610,6 +660,7 @@ cleanup() {
  	fi
  	# delete cron
  	sed -i "/#nikki-rs/d" "/etc/crontabs/root" > /dev/null 2>&1
@@ -1056,7 +1168,7 @@ index 86a53c7..4ce0f78 100644
  }
  
  clear_logs() {
-@@ -880,80 +907,22 @@ update_rule_provider() {
+@@ -880,80 +931,22 @@ update_rule_provider() {
  	uci_commit "nikki-rs"
  }
  
@@ -1150,10 +1262,26 @@ index 86a53c7..4ce0f78 100644
 +	"$UPDATE_ZASHBOARD_SH" rollback
  }
 diff --git a/nikki-rs/files/scripts/include.sh b/nikki-rs/files/scripts/include.sh
-index 2675380..a27578a 100644
+index 2675380..d1fb8b1 100644
 --- a/nikki-rs/files/scripts/include.sh
 +++ b/nikki-rs/files/scripts/include.sh
-@@ -39,6 +39,12 @@ HIJACK_UT="$UCODE_DIR/hijack.ut"
+@@ -7,6 +7,7 @@ SUBSCRIPTIONS_DIR="$HOME_DIR/subscriptions"
+ MIXIN_FILE_PATH="$HOME_DIR/mixin.yaml"
+ RUN_DIR="$HOME_DIR/run"
+ RUN_PROFILE_PATH="$RUN_DIR/config.yaml"
++CORE_HOME_DIR="/tmp/nikki-rs-core"
+ PROVIDERS_DIR="$HOME_DIR/providers"
+ RULE_PROVIDERS_DIR="$PROVIDERS_DIR/rule"
+ PROXY_PROVIDERS_DIR="$PROVIDERS_DIR/proxy"
+@@ -19,6 +20,7 @@ FALLBACK_FILTER_PATH="$DNS_DIR/fallback_filter"
+ LOG_DIR="/var/log/nikki-rs"
+ APP_LOG_PATH="$LOG_DIR/app.log"
+ CORE_LOG_PATH="$LOG_DIR/core.log"
++LIFECYCLE_LOG_PATH="$LOG_DIR/lifecycle.log"
+ 
+ # temp
+ TEMP_DIR="/var/run/nikki-rs"
+@@ -39,6 +41,12 @@ HIJACK_UT="$UCODE_DIR/hijack.ut"
  SH_DIR="$HOME_DIR/scripts"
  INCLUDE_SH="$SH_DIR/include.sh"
  FIREWALL_INCLUDE_SH="$SH_DIR/firewall_include.sh"
@@ -1166,7 +1294,7 @@ index 2675380..a27578a 100644
  
  # nftables
  NFT_DIR="$HOME_DIR/nftables"
-@@ -98,3 +104,43 @@ prepare_files() {
+@@ -98,3 +106,43 @@ prepare_files() {
  log() {
  	echo "[$(date "+%Y-%m-%d %H:%M:%S")] [$1] $2" >> "$APP_LOG_PATH"
  }
@@ -1212,10 +1340,10 @@ index 2675380..a27578a 100644
 +}
 diff --git a/nikki-rs/files/scripts/supervise.sh b/nikki-rs/files/scripts/supervise.sh
 new file mode 100755
-index 0000000..e45c628
+index 0000000..a32bcfe
 --- /dev/null
 +++ b/nikki-rs/files/scripts/supervise.sh
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,71 @@
 +#!/bin/sh
 +# 最小核心守护：采用单调时间（/proc/uptime）记录崩溃，60 秒内 3 次异常退出则熔断恢复直连（exit 1）；
 +# 收到 TERM/INT 时先等子进程退出再清理自有劫持规则（exit 0，日志区分手动停止）；不动 dnsmasq。
@@ -1253,10 +1381,17 @@ index 0000000..e45c628
 +	failopen_cleanup
 +	exit 0
 +}
++reload_core() {
++	if [ -n "$child" ] && kill -0 "$child" 2>/dev/null; then
++		kill -HUP "$child" 2>/dev/null || true
++	fi
++}
 +trap stop_supervisor TERM INT
++trap reload_core HUP
 +
 +while :; do
-+	"$PROG" run -d "$RUN_DIR" -c "$RUN_PROFILE_PATH" >> "$CORE_LOG_PATH" 2>&1 &
++	mkdir -p "$CORE_HOME_DIR" 2>/dev/null
++	"$PROG" run -d "$CORE_HOME_DIR" -c "$RUN_PROFILE_PATH" >> "$CORE_LOG_PATH" 2>&1 &
 +	child=$!
 +	wait "$child"
 +	rc=$?
@@ -1271,6 +1406,10 @@ index 0000000..e45c628
 +	if [ "${count:-0}" -ge 3 ]; then
 +		log "Core" "circuit breaker tripped (3 crashes in 60s), proxy stopped (direct mode)"
 +		logger -t nikki-rs "circuit breaker tripped (3 crashes in 60s), proxy stopped (direct mode)" 2>/dev/null || true
++		{
++			echo "[$(date "+%Y-%m-%d %H:%M:%S")] circuit breaker tripped (3 crashes in 60s, last rc=$rc)"
++			tail -n 20 "$CORE_LOG_PATH" 2>/dev/null || true
++		} >> "$LIFECYCLE_LOG_PATH" 2>/dev/null
 +		failopen_cleanup
 +		exit 1
 +	fi
@@ -1441,7 +1580,7 @@ index 0000000..bace537
 +exit 0
 diff --git a/nikki-rs/files/scripts/update-zashboard.sh b/nikki-rs/files/scripts/update-zashboard.sh
 new file mode 100755
-index 0000000..51a152c
+index 0000000..563ab16
 --- /dev/null
 +++ b/nikki-rs/files/scripts/update-zashboard.sh
 @@ -0,0 +1,227 @@
@@ -1472,7 +1611,7 @@ index 0000000..51a152c
 +	/*|*..*|*/*) ui_name="zashboard" ;;
 +esac
 +
-+TARGET_DIR="$RUN_DIR/$ui_path/$ui_name"
++TARGET_DIR="$CORE_HOME_DIR/$ui_path/$ui_name"
 +CUSTOM_DIR="$UI_CUSTOM_DIR"
 +BACKUP_DIR="${UI_CUSTOM_DIR}.bak"
 +
@@ -2124,11 +2263,18 @@ index 6458f1a..9df3b10 100644
  		ct direction reply counter return
  		fib daddr type { local, broadcast, anycast, multicast } counter return
 diff --git a/nikki-rs/files/ucode/mixin.uc b/nikki-rs/files/ucode/mixin.uc
-index f9043a0..b0091cc 100644
+index f9043a0..cdc330e 100644
 --- a/nikki-rs/files/ucode/mixin.uc
 +++ b/nikki-rs/files/ucode/mixin.uc
-@@ -24,12 +24,29 @@ config['ipv6'] = uci_bool(uci.get('nikki-rs', 'mixin', 'ipv6'));
- config['quic'] = uci_bool(uci.get('nikki-rs', 'mixin', 'quic'));
+@@ -21,15 +21,35 @@ config['mode'] = uci.get('nikki-rs', 'mixin', 'mode');
+ config['find-process-mode'] = uci.get('nikki-rs', 'mixin', 'match_process');
+ config['interface-name'] = outbound_device;
+ config['ipv6'] = uci_bool(uci.get('nikki-rs', 'mixin', 'ipv6'));
+-config['quic'] = uci_bool(uci.get('nikki-rs', 'mixin', 'quic'));
++config['profile'] = {
++	'store-selected': true,
++	'store-fake-ip': true
++};
  
  if (!uci_bool(uci.get('nikki-rs', 'mixin', 'ui_internal'))) {
 -	config['external-ui'] = uci.get('nikki-rs', 'mixin', 'ui_path');
@@ -2161,7 +2307,33 @@ index f9043a0..b0091cc 100644
  
  config['allow-lan'] = uci_bool(uci.get('nikki-rs', 'mixin', 'allow_lan'));
  config['port'] = uci_int(uci.get('nikki-rs', 'mixin', 'http_port'));
-@@ -199,6 +216,23 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
+@@ -63,7 +83,6 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'authentication'))) {
+ 
+ config['tun'] = {};
+ config['tun']['enable'] = uci_bool(uci.get('nikki-rs', 'mixin', 'tun_enabled'));
+-config['tun']['enable-tcp'] = uci_bool(uci.get('nikki-rs', 'mixin', 'tun_enable_tcp'));
+ config['tun']['device'] = uci.get('nikki-rs', 'mixin', 'tun_device');
+ config['tun']['stack'] = uci.get('nikki-rs', 'mixin', 'tun_stack');
+ config['tun']['mtu'] = uci_int(uci.get('nikki-rs', 'mixin', 'tun_mtu') ?? uci.get('nikki-rs', 'mixin', 'tun_gso_max_size'));
+@@ -103,17 +122,6 @@ if (length(fallback_filter) > 0) {
+ 	push(config['dns']['fallback-filter']['domain'], ...fallback_filter);
+ }
+ 
+-if (uci_bool(uci.get('nikki-rs', 'mixin', 'black_filter'))) {
+-	config['dns']['black-filter'] = uci_array(uci.get('nikki-rs', 'mixin', 'black_filters'));
+-}
+-const black_filter = load_ip_list('/etc/nikki-rs/dns/black_filter');
+-if (length(black_filter) > 0) {
+-	if (config['dns']['black-filter'] == null) {
+-		config['dns']['black-filter'] = [];
+-	}
+-	push(config['dns']['black-filter'], ...black_filter);
+-}
+-
+ config['dns']['respect-rules'] = uci_bool(uci.get('nikki-rs', 'mixin', 'dns_respect_rules'));
+ config['dns']['use-hosts'] = uci_bool(uci.get('nikki-rs', 'mixin', 'dns_hosts'));
+ if (uci_bool(uci.get('nikki-rs', 'mixin', 'hosts'))) {
+@@ -199,6 +207,23 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver'))) {
  if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameserver'))) {
  	config['dns']['proxy-server-nameserver'] = uci_array(uci.get('nikki-rs', 'mixin', 'dns_proxy_server_nameservers'));
  }
@@ -2185,16 +2357,54 @@ index f9043a0..b0091cc 100644
  if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns_nameserver_policy'))) {
  	config['dns']['nameserver-policy'] = {};
  	uci.foreach('nikki-rs', 'nameserver_policy', (section) => {
-@@ -414,4 +448,32 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
+@@ -240,7 +265,9 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'rule_provider'))) {
+ 		}
+ 		let file_path = section.file_path;
+ 		if (section.type == 'http' && (file_path == null || length(file_path) == 0)) {
+-			file_path = sprintf('/etc/nikki-rs/providers/rule/%s.%s', section.name, section.file_format ?? 'yaml');
++			file_path = sprintf('./providers/rule/%s.%s', section.name, section.file_format ?? 'yaml');
++		} else if (file_path != null && substr(file_path, 0, 29) == '/etc/nikki-rs/providers/rule/') {
++			file_path = './providers/rule/' + substr(file_path, 29);
+ 		}
+ 		config['rule-providers'][section.name] = {
+ 			type: 'file',
+@@ -414,4 +441,59 @@ if (uci_bool(uci.get('nikki-rs', 'mixin', 'dns2_enabled'))) {
  
  }
  
++// 大陆 IP 绕过与 fake-ip 联动：开启大陆绕过且使用 fake-ip 时，自动启用预置 geosite-cn 规则集让国内域名返回真实 IP，
++// 否则客户端拿到 198.18.x.x 假 IP 会绕过 nftables @china_ip 集合导致大陆绕过失效
++const cn_bypass_on = uci_bool(uci.get('nikki-rs', 'proxy', 'bypass_china_mainland_ip')) ||
++	uci_bool(uci.get('nikki-rs', 'proxy', 'bypass_china_mainland_ip6'));
++const cn_fakeip_link = cn_bypass_on && config['dns'] != null &&
++	config['dns']['enable'] === true && config['dns']['enhanced-mode'] == 'fake-ip';
++if (cn_fakeip_link) {
++	if (config['rule-providers'] == null) config['rule-providers'] = {};
++	if (config['rule-providers']['geosite-cn'] == null) {
++		config['rule-providers']['geosite-cn'] = {
++			type: 'file',
++			path: './providers/rule/geosite-cn.mrs',
++			format: 'mrs',
++			behavior: 'domain'
++		};
++	}
++	if (config['dns']['fake-ip-filter'] == null) config['dns']['fake-ip-filter'] = [];
++	if (index(config['dns']['fake-ip-filter'], 'rule-set:geosite-cn') < 0) {
++		push(config['dns']['fake-ip-filter'], 'rule-set:geosite-cn');
++	}
++	if (config['dns']['nameserver-policy'] == null) config['dns']['nameserver-policy'] = {};
++	if (config['dns']['nameserver-policy']['rule-set:geosite-cn'] == null) {
++		config['dns']['nameserver-policy']['rule-set:geosite-cn'] = [ '223.5.5.5', '223.6.6.6' ];
++	}
++}
++
 +// 跳过未启用 rule_provider 对应的 rule-set 引用，避免核心因找不到规则集拒载配置
 +const rp_global_on = uci_bool(uci.get('nikki-rs', 'mixin', 'rule_provider'));
 +const rp_disabled = {};
 +uci.foreach('nikki-rs', 'rule_provider', (section) => {
 +	if (!rp_global_on || !uci_bool(section.enabled)) rp_disabled[section.name] = true;
 +});
++if (cn_fakeip_link) delete rp_disabled['geosite-cn'];
 +const filter_active_rulesets = (arr) => {
 +	if (type(arr) != 'array') return arr;
 +	return filter(arr, (item) => {
@@ -2203,7 +2413,7 @@ index f9043a0..b0091cc 100644
 +	});
 +};
 +if (config['dns'] != null) {
-+	for (let key in [ 'fake-ip-filter', 'black-filter' ]) {
++	for (let key in [ 'fake-ip-filter' ]) {
 +		if (config['dns'][key] != null) {
 +			const vals = filter_active_rulesets(config['dns'][key]);
 +			if (length(vals) > 0) config['dns'][key] = vals;

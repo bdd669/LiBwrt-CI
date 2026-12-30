@@ -245,12 +245,23 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 	! grep -q 'dnsmasq' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/app.js"
 	! grep -q 'clash-rs' "$CHECK_NIKKI_DIR/luci-app-nikki-rs/po/zh_Hans/nikki-rs.po"
-	# P0 防回归：独立 routing-mark 7894 (0x1ed6)、未启用 rule_provider 过滤、UA 去 concord 且默认 clash.meta
+	# P0/P1/P2 防回归：独立 routing-mark 7894 (0x1ed6)、未启用 rule_provider 过滤、大陆绕过联动、清 unknown key、tmpfs 状态与日志留证
 	grep -q '^routing-mark: 7894$' "$CHECK_NIKKI_DIR/nikki-rs/files/default.yaml"
+	! grep -qE '^(quic|cors-allow-origins):' "$CHECK_NIKKI_DIR/nikki-rs/files/default.yaml"
 	grep -q "^[[:space:]]*option user_agent 'clash\.meta'" "$CONF"
+	grep -q "^[[:space:]]*option clear_at_stop '0'" "$CONF"
 	grep -q 'const routing_mark = 7894;' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
 	! grep -E "config\['routing-mark'\][[:space:]]*=.*tproxy_fw_mark|routing_mark[[:space:]]*=.*tproxy_fw_mark" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc" | grep -v '^[[:space:]]*//' | grep -q .
 	grep -q 'filter_active_rulesets' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	grep -q 'cn_fakeip_link' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	grep -q './providers/rule/%s.%s' "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	! grep -q "config\['quic'\]" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	! grep -q "config\['tun'\]\['enable-tcp'\]" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	! grep -q "config\['dns'\]\['black-filter'\]" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc"
+	grep -q 'CORE_HOME_DIR="/tmp/nikki-rs-core"' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/include.sh"
+	grep -q 'trap reload_core HUP' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
+	grep -q 'LIFECYCLE_LOG_PATH' "$CHECK_NIKKI_DIR/nikki-rs/files/scripts/supervise.sh"
+	grep -q 'config apply failed' "$CHECK_NIKKI_DIR/nikki-rs/files/nikki-rs.init"
 	grep -q "mark: '0x1ed6'" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/hijack.ut"
 	! grep -q "push(bypass_fwmark, { mark: tproxy_fw_mark" "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/hijack.ut"
 	! grep -q "value('concord')" "$CHECK_NIKKI_DIR/luci-app-nikki-rs/htdocs/luci-static/resources/view/nikki-rs/profile.js"
@@ -260,22 +271,23 @@ if [ -n "$CHECK_NIKKI_DIR" ]; then
 		echo "ERROR: ucode 文件中存在 POSIX ERE 不支持的 (?: 非捕获分组" >&2
 		exit 1
 	fi
-	# P0 Mock 行为校验：验证 mixin.uc 过滤关闭态 rule_provider 且 routing-mark 独立于 tproxy_fw_mark (0x82)
+	# P0/P2 Mock 行为校验：验证 rule_provider 过滤、大陆绕过 fake-ip 联动、以及 routing-mark 独立于 0x82
 	if command -v node >/dev/null 2>&1; then
 		node - "$CHECK_NIKKI_DIR/nikki-rs/files/ucode/mixin.uc" <<'NODE_EOF'
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
-const start = src.indexOf('const rp_global_on');
+const start = src.indexOf('const cn_bypass_on');
 const end = src.indexOf('print(trim_all(config));');
 if (start < 0 || end < 0 || end <= start) {
-  console.error('ERROR: 未在 mixin.uc 找到 P0 尾段逻辑');
+  console.error('ERROR: 未在 mixin.uc 找到 P0/P2 尾段逻辑');
   process.exit(1);
 }
 const snippet = src.slice(start, end)
   .replace(/for\s*\(\s*let\s+(\w+)\s+in\s+(\[[^\]]+\])\s*\)/g, 'for (let $1 of $2)');
-function runCase(rpEnabled) {
+function runCase(rpEnabled, cnBypass) {
   const uciData = {
     mixin: { rule_provider: '1' },
+    proxy: { bypass_china_mainland_ip: cnBypass ? '1' : '0', bypass_china_mainland_ip6: '0' },
     routing: { tproxy_fw_mark: '0x82' },
     rule_providers: [
       { name: 'geosite-cn', enabled: rpEnabled ? '1' : '0' },
@@ -294,30 +306,41 @@ function runCase(rpEnabled) {
   const filter = (arr, fn) => arr.filter(fn);
   const match = (s, re) => s.match(re);
   const length = (x) => x.length;
+  const index = (arr, val) => arr.indexOf(val);
+  const push = (arr, ...vals) => arr.push(...vals);
   const config = {
     dns: {
+      enable: true,
+      'enhanced-mode': 'fake-ip',
       'fake-ip-filter': ['+.lan', 'rule-set:geosite-cn', 'rule-set:custom-sub'],
-      'black-filter': ['rule-set:ads'],
     },
   };
-  new Function('uci', 'uci_bool', 'type', 'filter', 'match', 'length', 'config', snippet)(
-    uci, uci_bool, type, filter, match, length, config
+  new Function('uci', 'uci_bool', 'type', 'filter', 'match', 'length', 'index', 'push', 'config', snippet)(
+    uci, uci_bool, type, filter, match, length, index, push, config
   );
   return config;
 }
-const c0 = runCase(false);
+const c0 = runCase(false, false);
 if (!c0.dns['fake-ip-filter'].includes('+.lan') ||
     c0.dns['fake-ip-filter'].includes('rule-set:geosite-cn') ||
     !c0.dns['fake-ip-filter'].includes('rule-set:custom-sub') ||
-    'black-filter' in c0.dns ||
+    c0['rule-providers'] != null ||
     c0['routing-mark'] !== 7894 ||
     c0.dns['listen-routing-mark'] !== 7894) {
-  console.error('ERROR: P0 mock 用例 1（enabled=0 / 0x82）失败:', JSON.stringify(c0));
+  console.error('ERROR: Mock 用例 1（全关 / 0x82）失败:', JSON.stringify(c0));
   process.exit(1);
 }
-const c1 = runCase(true);
+const c1 = runCase(true, false);
 if (!c1.dns['fake-ip-filter'].includes('rule-set:geosite-cn') || c1['routing-mark'] !== 7894) {
-  console.error('ERROR: P0 mock 用例 2（enabled=1）失败:', JSON.stringify(c1));
+  console.error('ERROR: Mock 用例 2（rule_provider=1）失败:', JSON.stringify(c1));
+  process.exit(1);
+}
+const c2 = runCase(false, true);
+if (!c2.dns['fake-ip-filter'].includes('rule-set:geosite-cn') ||
+    !c2['rule-providers']?.['geosite-cn'] ||
+    c2['rule-providers']['geosite-cn'].path !== './providers/rule/geosite-cn.mrs' ||
+    !c2.dns['nameserver-policy']?.['rule-set:geosite-cn']) {
+  console.error('ERROR: Mock 用例 3（CN 绕过+fake-ip 联动）失败:', JSON.stringify(c2));
   process.exit(1);
 }
 NODE_EOF
